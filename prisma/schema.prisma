@@ -1,0 +1,362 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  currency     String   @default("INR")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tasks             Task[]
+  events            Event[]
+  reminders         Reminder[]
+  notes             Note[]
+  documents         Document[]
+  expenses          Expense[]
+  incomes           Income[]
+  accounts          Account[]
+  budgets           Budget[]
+  savingsGoals      SavingsGoal[]
+  investments       Investment[]
+  watchlistItems    WatchlistItem[]
+  growSkills        GrowSkill[]
+  growActivities    GrowActivity[]
+  activities        Activity[]
+  inboxItems        InboxItem[]
+  ownedSpaces       FamilySpace[]  @relation("FamilyOwner")
+  familyMemberships FamilyMember[]
+  familyShares      FamilyShare[]
+}
+
+model Task {
+  id          String    @id @default(cuid())
+  userId      String
+  title       String
+  description String?
+  category    String?
+  priority    String    @default("medium")
+  dueDate     DateTime?
+  recurrence  String    @default("none")
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, dueDate])
+  @@index([userId, completed])
+}
+
+model Event {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  description String?
+  location    String?
+  start       DateTime
+  end         DateTime?
+  allDay      Boolean  @default(false)
+  color       String   @default("blue")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, start])
+}
+
+model Reminder {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  notes       String?
+  remindAt    DateTime
+  repeat      String   @default("none")
+  completed   Boolean  @default(false)
+  completedAt DateTime?
+  source      String   @default("manual")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, remindAt])
+  @@index([userId, completed])
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  content   String
+  pinned    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, pinned])
+}
+
+model Document {
+  id          String    @id @default(cuid())
+  userId      String
+  title       String
+  category    String    @default("Other")
+  fileName    String
+  storagePath String
+  mimeType    String
+  size        Int
+  textContent String?
+  expiryDate  DateTime?
+  tags        String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, category])
+  @@index([userId, expiryDate])
+}
+
+model Account {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  type      String   @default("bank")
+  balance   Float    @default(0)
+  currency  String   @default("INR")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+  incomes  Income[]
+
+  @@index([userId])
+}
+
+model Expense {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  amount    Float
+  category  String   @default("Other")
+  date      DateTime @default(now())
+  notes     String?
+  accountId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([userId, date])
+  @@index([userId, category])
+}
+
+model Income {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  amount    Float
+  category  String   @default("Salary")
+  date      DateTime @default(now())
+  notes     String?
+  accountId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account Account? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([userId, date])
+}
+
+model Budget {
+  id        String   @id @default(cuid())
+  userId    String
+  category  String
+  amount    Float
+  month     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, category, month])
+  @@index([userId, month])
+}
+
+model SavingsGoal {
+  id            String    @id @default(cuid())
+  userId        String
+  name          String
+  targetAmount  Float
+  currentAmount Float     @default(0)
+  targetDate    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Investment {
+  id             String    @id @default(cuid())
+  userId         String
+  name           String
+  type           String    @default("Mutual Fund")
+  investedAmount Float
+  currentValue   Float
+  units          Float?
+  purchaseDate   DateTime?
+  notes          String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model WatchlistItem {
+  id          String   @id @default(cuid())
+  userId      String
+  symbol      String
+  name        String
+  targetPrice Float?
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model GrowSkill {
+  id           String   @id @default(cuid())
+  userId       String
+  title        String
+  category     String   @default("Skill")
+  description  String?
+  dailyMinutes Int      @default(20)
+  active       Boolean  @default(true)
+  startedAt    DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activities GrowActivity[]
+
+  @@index([userId, active])
+}
+
+model GrowActivity {
+  id          String   @id @default(cuid())
+  userId      String
+  skillId     String
+  title       String
+  notes       String?
+  minutes     Int      @default(20)
+  date        DateTime @default(now())
+  completed   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill GrowSkill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
+  @@index([skillId])
+}
+
+model FamilySpace {
+  id         String   @id @default(cuid())
+  name       String
+  inviteCode String   @unique
+  ownerId    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  owner   User           @relation("FamilyOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members FamilyMember[]
+  shares  FamilyShare[]
+
+  @@index([ownerId])
+}
+
+model FamilyMember {
+  id            String   @id @default(cuid())
+  familySpaceId String
+  userId        String
+  role          String   @default("member")
+  joinedAt      DateTime @default(now())
+
+  familySpace FamilySpace @relation(fields: [familySpaceId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([familySpaceId, userId])
+  @@index([userId])
+}
+
+model FamilyShare {
+  id             String   @id @default(cuid())
+  familySpaceId  String
+  ownerId        String
+  resourceType   String
+  resourceId     String?
+  title          String
+  content        String?
+  createdAt      DateTime @default(now())
+
+  familySpace FamilySpace @relation(fields: [familySpaceId], references: [id], onDelete: Cascade)
+  owner       User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([familySpaceId, resourceType])
+  @@index([ownerId])
+}
+
+model InboxItem {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String
+  title     String
+  detail    String?
+  payload   String?
+  status    String   @default("pending")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+}
+
+model Activity {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  category    String   @default("Custom")
+  duration    Int?
+  startedAt   DateTime @default(now())
+  endedAt     DateTime?
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+  @@index([userId, category])
+}

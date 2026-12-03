@@ -1,0 +1,217 @@
+/* DAYWISE UI Polish - scoped under .dw-ui */
+/* All rules are additive and removable by deleting the dw-ui class */
+
+.dw-ui {
+  /* Warm cream page background */
+  background-color: #FAF8F3;
+}
+
+.dark .dw-ui {
+  background-color: #0f172a;
+}
+
+/* Sunrise gradient at top */
+.dw-ui body::before {
+  content: "";
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 40vh;
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(255, 200, 150, 0.15) 0%, rgba(242, 194, 0, 0.08) 40%, transparent 100%);
+}
+
+.dark .dw-ui body::before {
+  background: linear-gradient(180deg, rgba(255, 200, 150, 0.05) 0%, rgba(242, 194, 0, 0.03) 40%, transparent 100%);
+}
+
+/* Cards */
+.dw-ui [class*="card"] {
+  border-radius: 20px;
+  border: 1px solid rgba(242, 194, 0, 0.12);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
+}
+
+/* Buttons - pill shape */
+.dw-ui button,
+.dw-ui [role="button"] {
+  border-radius: 9999px;
+}
+
+/* Primary button yellow */
+.dw-ui button[data-variant="default"],
+.dw-ui button.bg-primary {
+  background-color: #F2C200;
+  color: #1a1a1a;
+}
+
+/* Inputs */
+.dw-ui input,
+.dw-ui textarea,
+.dw-ui select {
+  border-radius: 12px;
+}
+
+.dw-ui input:focus,
+.dw-ui textarea:focus,
+.dw-ui select:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px #F2C200;
+  border-color: #F2C200;
+}
+
+/* Status colours */
+.dw-ui .text-yellow-500,
+.dw-ui [data-status="upcoming"] { color: #F2C200; }
+.dw-ui .text-red-500,
+.dw-ui [data-status="overdue"] { color: #ef4444; }
+.dw-ui .text-green-500,
+.dw-ui [data-status="completed"] { color: #22c55e; }
+
+/* Sidebar group labels */
+.dw-ui nav p,
+.dw-ui [class*="sidebar"] p[class*="uppercase"] {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-weight: 600;
+}
+
+/* Active sidebar item - yellow pill */
+.dw-ui [class*="sidebar"] a[class*="bg-primary"],
+.dw-ui nav a[class*="bg-primary"] {
+  background-color: #F2C200;
+  color: #1a1a1a;
+  border-radius: 9999px;
+}
+
+/* Dark mode */
+.dark .dw-ui {
+  --dw-card-border: rgba(242, 194, 0, 0.2);
+}
+
+/* Animations - only with reduced motion preference disabled */
+@media (prefers-reduced-motion: no-preference) {
+  /* Page load fade up */
+  .dw-ui main > *,
+  .dw-ui main section {
+    animation: dw-fade-up 350ms ease-out both;
+  }
+
+  .dw-ui main > *:nth-child(1) { animation-delay: 0ms; }
+  .dw-ui main > *:nth-child(2) { animation-delay: 60ms; }
+  .dw-ui main > *:nth-child(3) { animation-delay: 120ms; }
+  .dw-ui main > *:nth-child(4) { animation-delay: 180ms; }
+  .dw-ui main > *:nth-child(5) { animation-delay: 240ms; }
+  .dw-ui main > *:nth-child(6) { animation-delay: 300ms; }
+  .dw-ui main > *:nth-child(7) { animation-delay: 360ms; }
+  .dw-ui main > *:nth-child(8) { animation-delay: 420ms; }
+
+  @keyframes dw-fade-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Card hover */
+  .dw-ui [class*="card"]:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08), 0 12px 32px rgba(0, 0, 0, 0.08);
+    transition: transform 150ms ease, box-shadow 150ms ease;
+  }
+
+  /* Button press */
+  .dw-ui button:active {
+    transform: scale(0.97);
+  }
+
+  /* Universal add and floating + pulse */
+  .dw-ui button:has(svg.lucide-plus),
+  .dw-ui [aria-label*="add" i],
+  .dw-ui [aria-label*="Quick add" i] {
+    animation: dw-pulse 4s ease-in-out infinite;
+  }
+
+  @keyframes dw-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.03); }
+  }
+
+  /* Checkbox/tick scale pop */
+  .dw-ui input[type="checkbox"]:checked,
+  .dw-ui [data-state="checked"] {
+    animation: dw-pop 200ms ease-out;
+  }
+
+  @keyframes dw-pop {
+    0% { transform: scale(0.9); }
+    50% { transform: scale(1.1); }
+    100% { transform: scale(1); }
+  }
+
+  /* Progress bars fill from 0 */
+  .dw-ui [role="progressbar"] > div,
+  .dw-ui .progress-fill {
+    animation: dw-progress 600ms ease-out both;
+  }
+
+  @keyframes dw-progress {
+    from { transform: scaleX(0); transform-origin: left; }
+    to { transform: scaleX(1); transform-origin: left; }
+  }
+
+  /* Dialogs and dropdowns fade+scale */
+  .dw-ui [data-state="open"] {
+    animation: dw-dialog 150ms ease-out both;
+  }
+
+  @keyframes dw-dialog {
+    from { opacity: 0; transform: scale(0.97); }
+    to { opacity: 1; transform: scale(1); }
+  }
+
+  /* Empty states float */
+  .dw-ui [class*="empty"] svg,
+  .dw-ui [class*="EmptyState"] svg {
+    animation: dw-float 4s ease-in-out infinite;
+  }
+
+  @keyframes dw-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+  }
+
+  /* Skeletons shimmer */
+  .dw-ui [class*="skeleton"],
+  .dw-ui [class*="animate-pulse"] {
+    animation: dw-shimmer 1.5s ease-in-out infinite;
+    background: linear-gradient(90deg, rgba(0,0,0,0.04) 0%, rgba(0,0,0,0.08) 50%, rgba(0,0,0,0.04) 100%);
+    background-size: 200% 100%;
+  }
+
+  @keyframes dw-shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  /* Bell wiggle when notification dot exists */
+  .dw-ui button:has([class*="rose-500"]) svg,
+  .dw-ui [aria-label*="Notifications" i] svg {
+    animation: dw-wiggle 500ms ease-out 1;
+  }
+
+  @keyframes dw-wiggle {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(-8deg); }
+    75% { transform: rotate(8deg); }
+  }
+}
+
+/* Reduced motion - show everything instantly */
+@media (prefers-reduced-motion: reduce) {
+  .dw-ui * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

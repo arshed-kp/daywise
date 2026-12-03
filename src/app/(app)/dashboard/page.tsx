@@ -1,0 +1,639 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense, lazy } from "react";
+import {
+  addDays,
+  endOfDay,
+  format,
+  startOfDay,
+  startOfMonth,
+  subMonths
+} from "date-fns";
+import {
+  ArrowRight,
+  BellRing,
+  CalendarDays,
+  CheckCircle2,
+  Circle,
+  FileText,
+  FolderLock,
+  Inbox,
+  PiggyBank,
+  Sparkles,
+  TrendingDown,
+  TrendingUp,
+  Wallet
+} from "lucide-react";
+import { toggleTaskAction } from "@/actions/tasks";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatCard } from "@/components/ui/stat-card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { EmptyState } from "@/components/ui/empty-state";
+import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { formatTime, friendlyDay, formatDate } from "@/lib/dates";
+import { formatCurrency, percent } from "@/lib/utils";
+import type { FinanceChartPoint } from "@/lib/types";
+
+const FinanceChart = lazy(() =>
+  import("@/components/charts/finance-chart").then((mod) => ({
+    default: mod.FinanceChart
+  }))
+);
+
+function FinanceChartWrapper({
+  data,
+  currency
+}: {
+  data: FinanceChartPoint[];
+  currency: string;
+}) {
+  return (
+    <Suspense fallback={<div className="h-[270px] w-full animate-pulse bg-muted/30 rounded-xl" />}>
+      <FinanceChart data={data} currency={currency} />
+    </Suspense>
+  );
+}
+
+export const metadata: Metadata = {
+  title: "Dashboard"
+};
+
+export default async function DashboardPage() {
+  const user = await requireUser();
+  const now = new Date();
+  const todayStart = startOfDay(now);
+  const todayEnd = endOfDay(now);
+  const monthStart = startOfMonth(now);
+  const monthEnd = endOfDay(addDays(todayStart, 45));
+  const sevenDayEnd = endOfDay(addDays(now, 7));
+  const sixMonthStart = startOfMonth(subMonths(now, 5));
+
+  const [
+    todayTasks,
+    todayTaskStats,
+    openTasks,
+    upcomingEvents,
+    reminders,
+    monthExpense,
+    monthIncome,
+    expenseByCategory,
+    recentDocuments,
+    expiringDocuments,
+    goals,
+    pendingInbox,
+    trendData
+  ] = await Promise.all([
+    db.task.findMany({
+      where: {
+        userId: user.id,
+        completed: false,
+        dueDate: { lte: todayEnd }
+      },
+      orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
+      take: 6
+    }),
+    db.task.groupBy({
+      by: ["completed"],
+      where: {
+        userId: user.id,
+        dueDate: { gte: todayStart, lte: todayEnd }
+      },
+      _count: { id: true }
+    }),
+    db.task.count({ where: { userId: user.id, completed: false } }),
+    db.event.findMany({
+      where: { userId: user.id, start: { gte: now } },
+      orderBy: { start: "asc" },
+      take: 4
+    }),
+    db.reminder.findMany({
+      where: { userId: user.id, completed: false },
+      orderBy: { remindAt: "asc" },
+      take: 4
+    }),
+    db.expense.aggregate({
+      where: { userId: user.id, date: { gte: monthStart, lte: endOfDay(now) } },
+      _sum: { amount: true }
+    }),
+    db.income.aggregate({
+      where: { userId: user.id, date: { gte: monthStart, lte: endOfDay(now) } },
+      _sum: { amount: true }
+    }),
+    db.expense.groupBy({
+      by: ["category"],
+      where: { userId: user.id, date: { gte: monthStart, lte: endOfDay(now) } },
+      _sum: { amount: true }
+    }),
+    db.document.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 4
+    }),
+    db.document.findMany({
+      where: {
+        userId: user.id,
+        expiryDate: { not: null, lte: monthEnd, gte: todayStart }
+      },
+      orderBy: { expiryDate: "asc" },
+      take: 4
+    }),
+    db.savingsGoal.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 3
+    }),
+    db.inboxItem.count({ where: { userId: user.id, status: "pending" } }),
+    db.$transaction([
+      db.income.groupBy({
+        by: ["date"],
+        where: { userId: user.id, date: { gte: sixMonthStart } },
+        _sum: { amount: true },
+        orderBy: { date: "asc" }
+      }),
+      db.expense.groupBy({
+        by: ["date"],
+        where: { userId: user.id, date: { gte: sixMonthStart } },
+        _sum: { amount: true },
+        orderBy: { date: "asc" }
+      })
+    ])
+  ]);
+
+  const todayTotal = todayTaskStats.find((s) => s.completed === false)?._count.id ?? 0;
+  const todayCompleted = todayTaskStats.find((s) => s.completed === true)?._count.id ?? 0;
+  const upcomingEventCount = upcomingEvents.length;
+  const reminderCount = reminders.filter((r) => r.remindAt <= sevenDayEnd).length;
+  const [trendIncomes, trendExpenses] = trendData;
+
+  const monthlyExpense = monthExpense._sum.amount ?? 0;
+  const monthlyIncome = monthIncome._sum.amount ?? 0;
+  const cashflow = monthlyIncome - monthlyExpense;
+  const taskProgress = percent(todayCompleted, todayTotal);
+  const firstName = user.name.split(" ")[0];
+  const hour = now.getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+
+  const monthKeys = Array.from({ length: 6 }, (_, index) =>
+    format(subMonths(now, 5 - index), "yyyy-MM")
+  );
+  const chartData: FinanceChartPoint[] = monthKeys.map((key) => {
+    const income = trendIncomes
+      .filter((item) => format(item.date, "yyyy-MM") === key)
+      .reduce((sum, item) => sum + (item._sum?.amount ?? 0), 0);
+    const expense = trendExpenses
+      .filter((item) => format(item.date, "yyyy-MM") === key)
+      .reduce((sum, item) => sum + (item._sum?.amount ?? 0), 0);
+    return {
+      month: format(new Date(`${key}-01T00:00:00`), "MMM"),
+      income,
+      expense
+    };
+  });
+
+  const topCategories = expenseByCategory
+    .map((item) => ({ category: item.category, amount: item._sum.amount ?? 0 }))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 3);
+
+  return (
+    <div className="page-shell">
+      <PageHeader
+        title={`${greeting}, ${firstName}`}
+        description="Here is the calm view of what needs your attention today."
+      >
+        <Button variant="outline" asChild>
+          <Link href="/calendar">
+            <CalendarDays className="h-4 w-4" />
+            Open calendar
+          </Link>
+        </Button>
+        <Button asChild>
+          <Link href="/assistant">
+            <Sparkles className="h-4 w-4" />
+            Ask assistant
+          </Link>
+        </Button>
+      </PageHeader>
+
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Today's focus"
+          value={`${todayCompleted}/${todayTotal}`}
+          hint={`${openTasks} open task${openTasks === 1 ? "" : "s"} in total`}
+          icon={CheckCircle2}
+          tone="blue"
+        />
+        <StatCard
+          label="Income this month"
+          value={formatCurrency(monthlyIncome, user.currency)}
+          hint="Recorded income for the current month"
+          icon={TrendingUp}
+          tone="green"
+        />
+        <StatCard
+          label="Spending this month"
+          value={formatCurrency(monthlyExpense, user.currency)}
+          hint="Recorded expenses for the current month"
+          icon={TrendingDown}
+          tone="rose"
+        />
+        <StatCard
+          label="Needs attention"
+          value={`${pendingInbox}`}
+          hint={`${reminderCount} reminder${reminderCount === 1 ? "" : "s"} in the next 7 days`}
+          icon={Inbox}
+          tone="amber"
+        />
+      </div>
+
+      <div className="mt-5 grid gap-5 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
+          <CardHeader className="flex-row items-start justify-between space-y-0">
+            <div>
+              <CardTitle>Income and expenses</CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Last six months of recorded money activity.
+              </p>
+            </div>
+            <Badge variant="secondary">{format(now, "MMM yyyy")}</Badge>
+          </CardHeader>
+          <CardContent>
+            <FinanceChartWrapper data={chartData} currency={user.currency} />
+            <div className="mt-3 flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-[#32669d]" />
+                Income
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-[#93c5fd]" />
+                Expenses
+              </span>
+              {topCategories.length > 0 ? (
+                <span className="ml-auto">
+                  Top spend:{" "}
+                  <span className="font-medium text-foreground">
+                    {topCategories[0].category}
+                  </span>
+                </span>
+              ) : null}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Daily summary</CardTitle>
+            <p className="text-xs text-muted-foreground">A small snapshot of today.</p>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div>
+              <div className="mb-2 flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Tasks due today</span>
+                <span className="font-semibold text-navy-950">
+                  {todayCompleted}/{todayTotal}
+                </span>
+              </div>
+              <Progress value={taskProgress} />
+            </div>
+
+            <div className="space-y-3 text-sm">
+              <SummaryRow
+                icon={CalendarDays}
+                label="Upcoming events"
+                value={String(upcomingEventCount)}
+              />
+              <SummaryRow
+                icon={BellRing}
+                label="Reminders next 7 days"
+                value={String(reminderCount)}
+              />
+              <SummaryRow
+                icon={Inbox}
+                label="Items to review"
+                value={String(pendingInbox)}
+              />
+              <SummaryRow
+                icon={Wallet}
+                label="Monthly cashflow"
+                value={formatCurrency(cashflow, user.currency)}
+                valueClassName={cashflow >= 0 ? "text-emerald-600" : "text-rose-600"}
+              />
+            </div>
+
+            {pendingInbox > 0 ? (
+              <Link
+                href="/inbox"
+                className="flex items-center justify-between rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2.5 text-xs font-medium text-blue-800 transition-colors hover:bg-blue-50"
+              >
+                Review suggested actions
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : (
+              <div className="rounded-xl border border-dashed bg-muted/30 px-3 py-2.5 text-xs text-muted-foreground">
+                Inbox is clear. You are all caught up.
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="mt-5 grid gap-5 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
+          <CardHeader className="flex-row items-start justify-between space-y-0">
+            <div>
+              <CardTitle>Today&apos;s tasks</CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Due today or carried over. Check one off to keep moving.
+              </p>
+            </div>
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/tasks">
+                All tasks
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {todayTasks.length === 0 ? (
+              <EmptyState
+                icon={CheckCircle2}
+                title="Nothing due today"
+                description="Your task list is clear. Add something only if it genuinely matters."
+                action={
+                  <Button size="sm" variant="outline" asChild>
+                    <Link href="/tasks">Add a task</Link>
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="divide-y">
+                {todayTasks.map((task) => {
+                  const overdue = task.dueDate && task.dueDate < todayStart;
+                  return (
+                    <form key={task.id} action={toggleTaskAction}>
+                      <input type="hidden" name="id" value={task.id} />
+                      <button
+                        type="submit"
+                        className="group flex w-full items-start gap-3 py-3 text-left first:pt-0 last:pb-0"
+                        aria-label={`Complete ${task.title}`}
+                      >
+                        <Circle className="mt-0.5 h-5 w-5 shrink-0 text-slate-300 transition-colors group-hover:text-primary" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-navy-950">
+                            {task.title}
+                          </span>
+                          <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            {task.dueDate ? (
+                              <span className={overdue ? "text-rose-600" : undefined}>
+                                {friendlyDay(task.dueDate)}
+                              </span>
+                            ) : null}
+                            {task.category ? <span>{task.category}</span> : null}
+                            <Badge
+                              variant={
+                                task.priority === "high"
+                                  ? "rose"
+                                  : task.priority === "low"
+                                    ? "muted"
+                                    : "blue"
+                              }
+                              className="px-1.5 py-0 text-[10px]"
+                            >
+                              {task.priority}
+                            </Badge>
+                          </span>
+                        </span>
+                      </button>
+                    </form>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex-row items-start justify-between space-y-0">
+            <div>
+              <CardTitle>Upcoming events</CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">Your next scheduled moments.</p>
+            </div>
+            <Button variant="ghost" size="icon" asChild>
+              <Link href="/calendar" aria-label="Open calendar">
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {upcomingEvents.length === 0 ? (
+              <EmptyState
+                icon={CalendarDays}
+                title="No events yet"
+                description="Add birthdays, appointments or plans when you need them."
+              />
+            ) : (
+              <div className="space-y-3">
+                {upcomingEvents.map((event) => (
+                  <Link
+                    key={event.id}
+                    href="/calendar"
+                    className="flex items-start gap-3 rounded-xl border p-3 transition-colors hover:bg-muted/50"
+                  >
+                    <div className="flex w-11 shrink-0 flex-col items-center rounded-lg bg-blue-50 px-2 py-1.5 text-blue-800">
+                      <span className="text-[10px] font-semibold uppercase">
+                        {format(event.start, "MMM")}
+                      </span>
+                      <span className="text-base font-semibold leading-none">
+                        {format(event.start, "d")}
+                      </span>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-navy-950">{event.title}</p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {event.allDay ? "All day" : formatTime(event.start)}
+                        {event.location ? ` · ${event.location}` : ""}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="mt-5 grid gap-5 lg:grid-cols-3">
+        <Card>
+          <CardHeader className="flex-row items-start justify-between space-y-0">
+            <CardTitle>Reminders</CardTitle>
+            <Button variant="ghost" size="icon" asChild>
+              <Link href="/reminders" aria-label="Open reminders">
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {reminders.length === 0 ? (
+              <EmptyState
+                icon={BellRing}
+                title="No reminders"
+                description="Set a gentle nudge for bills, renewals or important dates."
+              />
+            ) : (
+              <div className="space-y-3">
+                {reminders.map((reminder) => {
+                  const overdue = reminder.remindAt < now;
+                  return (
+                    <div key={reminder.id} className="flex items-start gap-3">
+                      <div className="mt-0.5 rounded-lg bg-amber-50 p-2 text-amber-700">
+                        <BellRing className="h-3.5 w-3.5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-navy-950">
+                          {reminder.title}
+                        </p>
+                        <p className={overdue ? "mt-0.5 text-xs text-rose-600" : "mt-0.5 text-xs text-muted-foreground"}>
+                          {friendlyDay(reminder.remindAt)} at {formatTime(reminder.remindAt)}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex-row items-start justify-between space-y-0">
+            <CardTitle>Documents</CardTitle>
+            <Button variant="ghost" size="icon" asChild>
+              <Link href="/documents" aria-label="Open documents">
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {expiringDocuments.length > 0 ? (
+              <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3">
+                <p className="text-xs font-semibold text-amber-800">
+                  Expiring soon
+                </p>
+                <p className="mt-1 text-xs text-amber-700">
+                  {expiringDocuments.length} document
+                  {expiringDocuments.length === 1 ? "" : "s"} need attention within 45 days.
+                </p>
+              </div>
+            ) : null}
+
+            {recentDocuments.length === 0 ? (
+              <EmptyState
+                icon={FolderLock}
+                title="No documents yet"
+                description="Upload IDs, policies and bills to keep them searchable and safe."
+              />
+            ) : (
+              <div className="space-y-3">
+                {recentDocuments.slice(0, 3).map((document) => (
+                  <Link
+                    key={document.id}
+                    href={`/documents/${document.id}`}
+                    className="flex items-center gap-3 rounded-xl px-1 py-1 transition-colors hover:bg-muted/50"
+                  >
+                    <div className="rounded-lg bg-blue-50 p-2 text-blue-700">
+                      <FileText className="h-3.5 w-3.5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-navy-950">
+                        {document.title}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        {document.category} · {formatDate(document.createdAt, "d MMM")}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex-row items-start justify-between space-y-0">
+            <CardTitle>Savings goals</CardTitle>
+            <Button variant="ghost" size="icon" asChild>
+              <Link href="/money" aria-label="Open money">
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {goals.length === 0 ? (
+              <EmptyState
+                icon={PiggyBank}
+                title="No savings goals"
+                description="Create a goal for the next thing you are saving toward."
+                action={
+                  <Button size="sm" variant="outline" asChild>
+                    <Link href="/money">Set a goal</Link>
+                  </Button>
+                }
+              />
+            ) : (
+              <div className="space-y-4">
+                {goals.map((goal) => {
+                  const progress = percent(goal.currentAmount, goal.targetAmount);
+                  return (
+                    <div key={goal.id}>
+                      <div className="mb-1.5 flex items-center justify-between gap-3 text-sm">
+                        <span className="truncate font-medium text-navy-950">
+                          {goal.name}
+                        </span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {Math.round(progress)}%
+                        </span>
+                      </div>
+                      <Progress value={progress} />
+                      <p className="mt-1.5 text-xs text-muted-foreground">
+                        {formatCurrency(goal.currentAmount, user.currency, {
+                          maximumFractionDigits: 0
+                        })}{" "}
+                        of {formatCurrency(goal.targetAmount, user.currency, {
+                          maximumFractionDigits: 0
+                        })}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function SummaryRow({
+  icon: Icon,
+  label,
+  value,
+  valueClassName
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+  valueClassName?: string;
+}) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <Icon className="h-4 w-4 text-muted-foreground" />
+      <span className="flex-1 text-muted-foreground">{label}</span>
+      <span className={valueClassName ?? "font-medium text-navy-950"}>{value}</span>
+    </div>
+  );
+}
