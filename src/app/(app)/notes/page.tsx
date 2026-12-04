@@ -6,6 +6,7 @@ import {
   toggleNotePinAction
 } from "@/actions/notes";
 import { NoteEditDialog } from "@/components/notes/note-edit-dialog";
+import { TodaysPlan } from "@/components/notes/TodaysPlan";
 import { ActionForm } from "@/components/ui/action-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -79,7 +80,8 @@ export default async function NotesPage() {
           </CardContent>
         </Card>
 
-        <div>
+        <div className="space-y-5">
+          <TodaysPlan />
           {notes.length === 0 ? (
             <Card>
               <CardContent className="pt-5">

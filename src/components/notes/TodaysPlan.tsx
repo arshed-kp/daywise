@@ -1,0 +1,391 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+  CalendarDays,
+  Check,
+  Pencil,
+  Plus,
+  Settings,
+  Trash2,
+  X
+} from "lucide-react";
+import {
+  createPlanItemAction,
+  deletePlanItemAction,
+  getPlanItemsAction,
+  togglePlanItemAction,
+  updatePlanItemAction
+} from "@/actions/plan";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from "@/components/ui/select";
+import { usePlanNotifications } from "@/hooks/usePlanNotifications";
+import { addDays } from "date-fns";
+import { toISTDateInputValue } from "@/lib/date-range";
+import { formatPlanTime, parsePlanInput } from "@/lib/plan-time";
+import { cn } from "@/lib/utils";
+
+const SETTINGS_KEY = "daywise_plan_settings";
+
+type PlanSettings = {
+  format: "12h" | "24h";
+  notify: boolean;
+  hideCompleted: boolean;
+  day: "today" | "tomorrow";
+};
+
+const defaultSettings: PlanSettings = {
+  format: "12h",
+  notify: true,
+  hideCompleted: false,
+  day: "today"
+};
+
+type PlanItem = {
+  id: string;
+  userId: string;
+  date: string;
+  time: string;
+  title: string;
+  done: boolean;
+  inboxId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+function loadSettings(): PlanSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return defaultSettings;
+    return { ...defaultSettings, ...JSON.parse(raw) };
+  } catch {
+    return defaultSettings;
+  }
+}
+
+function saveSettings(settings: PlanSettings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore
+  }
+}
+
+export function TodaysPlan() {
+  const [settings, setSettings] = useState<PlanSettings>(defaultSettings);
+  const [items, setItems] = useState<PlanItem[]>([]);
+  const [text, setText] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editText, setEditText] = useState("");
+  const [showSettings, setShowSettings] = useState(false);
+  const [ready, setReady] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const reduced = useReducedMotion();
+
+  const selectedDate = useMemo(() => {
+    const base = new Date();
+    const target = settings.day === "tomorrow" ? addDays(base, 1) : base;
+    return toISTDateInputValue(target);
+  }, [settings.day]);
+
+  useEffect(() => {
+    setSettings(loadSettings());
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    let active = true;
+    getPlanItemsAction(selectedDate).then((data) => {
+      if (active) setItems(data as PlanItem[]);
+    });
+    return () => {
+      active = false;
+    };
+  }, [selectedDate, ready]);
+
+  usePlanNotifications(items, settings.notify && ready);
+
+  const sorted = useMemo(
+    () => [...items].sort((a, b) => a.time.localeCompare(b.time)),
+    [items]
+  );
+
+  const nextId = useMemo(() => {
+    const now = new Date();
+    const upcoming = sorted.find(
+      (item) => !item.done && new Date(`${item.date}T${item.time}:00`) >= now
+    );
+    return upcoming?.id ?? null;
+  }, [sorted]);
+
+  const visible = settings.hideCompleted
+    ? sorted.filter((item) => !item.done)
+    : sorted;
+
+  const handleAdd = async () => {
+    const parsed = parsePlanInput(text);
+    if (!parsed) {
+      inputRef.current?.focus();
+      return;
+    }
+    setText("");
+    const formData = new FormData();
+    formData.set("text", text);
+    formData.set("date", selectedDate);
+    formData.set("format", settings.format);
+    await createPlanItemAction(formData);
+    const data = await getPlanItemsAction(selectedDate);
+    setItems(data as PlanItem[]);
+    inputRef.current?.focus();
+  };
+
+  const handleToggle = async (id: string) => {
+    setItems((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, done: !item.done } : item))
+    );
+    const formData = new FormData();
+    formData.set("id", id);
+    await togglePlanItemAction(formData);
+    const data = await getPlanItemsAction(selectedDate);
+    setItems(data as PlanItem[]);
+  };
+
+  const handleDelete = async (id: string) => {
+    setItems((prev) => prev.filter((item) => item.id !== id));
+    const formData = new FormData();
+    formData.set("id", id);
+    await deletePlanItemAction(formData);
+  };
+
+  const startEdit = (item: PlanItem) => {
+    setEditingId(item.id);
+    setEditText(`${formatPlanTime(item.time, settings.format)} ${item.title}`);
+  };
+
+  const saveEdit = async (id: string) => {
+    const formData = new FormData();
+    formData.set("id", id);
+    formData.set("text", editText);
+    formData.set("format", settings.format);
+    await updatePlanItemAction(formData);
+    setEditingId(null);
+    const data = await getPlanItemsAction(selectedDate);
+    setItems(data as PlanItem[]);
+  };
+
+  const updateSettings = (patch: Partial<PlanSettings>) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+  };
+
+  return (
+    <Card className="h-fit">
+      <CardHeader className="flex-row items-start justify-between space-y-0">
+        <div>
+          <CardTitle className="flex items-center gap-2">
+            <CalendarDays className="h-4 w-4 text-yellow-600" />
+            Today&apos;s plan
+          </CardTitle>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Type “10 am meeting”, “12:30 result” or “3pm coffee”.
+          </p>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          onClick={() => setShowSettings((s) => !s)}
+          aria-label="Plan settings"
+        >
+          <Settings className="h-4 w-4" />
+        </Button>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex items-center gap-2">
+          <Input
+            ref={inputRef}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAdd();
+              }
+            }}
+            placeholder="10 am meeting"
+            className="h-9"
+          />
+          <Button size="icon" className="h-9 w-9 shrink-0" onClick={handleAdd} aria-label="Add">
+            <Plus className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <AnimatePresence initial={false}>
+          {showSettings ? (
+            <motion.div
+              initial={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+              animate={reduced ? { opacity: 1 } : { opacity: 1, height: "auto" }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+              className="space-y-2 rounded-xl border bg-muted/30 p-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[11px]">Time format</Label>
+                <Select
+                  value={settings.format}
+                  onValueChange={(v) => updateSettings({ format: v as "12h" | "24h" })}
+                >
+                  <SelectTrigger className="h-7 w-[100px] text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="12h">12h</SelectItem>
+                    <SelectItem value="24h">24h</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-[11px]">Day</Label>
+                <Select
+                  value={settings.day}
+                  onValueChange={(v) => updateSettings({ day: v as "today" | "tomorrow" })}
+                >
+                  <SelectTrigger className="h-7 w-[100px] text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="today">Today</SelectItem>
+                    <SelectItem value="tomorrow">Tomorrow</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <label className="flex items-center gap-2 text-[11px]">
+                <input
+                  type="checkbox"
+                  checked={settings.notify}
+                  onChange={(e) => updateSettings({ notify: e.target.checked })}
+                  className="h-3.5 w-3.5"
+                />
+                Notify 10 min before and at time
+              </label>
+              <label className="flex items-center gap-2 text-[11px]">
+                <input
+                  type="checkbox"
+                  checked={settings.hideCompleted}
+                  onChange={(e) => updateSettings({ hideCompleted: e.target.checked })}
+                  className="h-3.5 w-3.5"
+                />
+                Hide completed
+              </label>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+
+        {visible.length === 0 ? (
+          <p className="py-4 text-center text-xs text-muted-foreground">
+            Nothing planned. Add an item above.
+          </p>
+        ) : (
+          <div className="space-y-1.5">
+            <AnimatePresence initial={false}>
+              {visible.map((item) => {
+                const isNext = item.id === nextId;
+                return (
+                  <motion.div
+                    key={item.id}
+                    layout
+                    initial={reduced ? { opacity: 0 } : { opacity: 0, x: -12 }}
+                    animate={reduced ? { opacity: 1 } : { opacity: 1, x: 0 }}
+                    exit={reduced ? { opacity: 0 } : { opacity: 0, x: 12 }}
+                    transition={{ duration: 0.18 }}
+                    className={cn(
+                      "flex items-center gap-2 rounded-xl border px-2.5 py-2",
+                      isNext && "border-yellow-300 bg-yellow-50/60",
+                      item.done && "opacity-60"
+                    )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleToggle(item.id)}
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-slate-300 focus:outline-none focus:ring-2 focus:ring-ring"
+                      aria-label={item.done ? "Mark not done" : "Mark done"}
+                    >
+                      {item.done ? (
+                        <motion.span
+                          initial={reduced ? false : { scale: 0 }}
+                          animate={{ scale: 1 }}
+                          transition={{ type: "spring", stiffness: 500, damping: 15 }}
+                        >
+                          <Check className="h-3.5 w-3.5 text-emerald-600" />
+                        </motion.span>
+                      ) : null}
+                    </button>
+
+                    {editingId === item.id ? (
+                      <>
+                        <Input
+                          value={editText}
+                          onChange={(e) => setEditText(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") saveEdit(item.id);
+                            if (e.key === "Escape") setEditingId(null);
+                          }}
+                          className="h-7 flex-1 text-xs"
+                          autoFocus
+                        />
+                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => saveEdit(item.id)}>
+                          <Check className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingId(null)}>
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="w-[70px] shrink-0 text-[11px] font-medium text-yellow-700">
+                          {formatPlanTime(item.time, settings.format)}
+                        </span>
+                        <span
+                          className={cn(
+                            "min-w-0 flex-1 truncate text-sm",
+                            item.done && "line-through"
+                          )}
+                        >
+                          {item.title}
+                        </span>
+                        {isNext ? (
+                          <span className="rounded-full bg-yellow-200 px-1.5 py-0.5 text-[9px] font-semibold text-yellow-800">
+                            Next
+                          </span>
+                        ) : null}
+                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => startEdit(item)} aria-label="Edit">
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7 text-rose-600" onClick={() => handleDelete(item.id)} aria-label="Delete">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    )}
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
