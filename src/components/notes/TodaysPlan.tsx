@@ -30,10 +30,15 @@ import {
   SelectValue
 } from "@/components/ui/select";
 import { usePlanNotifications } from "@/hooks/usePlanNotifications";
-import { addDays } from "date-fns";
-import { toISTDateInputValue } from "@/lib/date-range";
+import { addDays, format } from "date-fns";
 import { formatPlanTime, parsePlanInput } from "@/lib/plan-time";
 import { cn } from "@/lib/utils";
+
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
+function toISTDateInputValue(date: Date): string {
+  return format(new Date(date.getTime() + IST_OFFSET_MS), "yyyy-MM-dd");
+}
 
 const SETTINGS_KEY = "daywise_plan_settings";
 
@@ -59,8 +64,8 @@ type PlanItem = {
   title: string;
   done: boolean;
   inboxId: string | null;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: Date;
+  updatedAt: Date;
 };
 
 function loadSettings(): PlanSettings {
