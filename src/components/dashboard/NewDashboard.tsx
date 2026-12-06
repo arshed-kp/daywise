@@ -21,6 +21,9 @@ import {
 } from "lucide-react";
 import { toggleTaskAction } from "@/actions/tasks";
 import { UniversalAddDialog } from "@/components/layout/universal-add";
+import { BackgroundGlows } from "@/components/dashboard/BackgroundGlows";
+import { TimeStrip } from "@/components/dashboard/TimeStrip";
+import { MenuGlance } from "@/components/dashboard/MenuGlance";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -41,6 +44,7 @@ export type MoneyLite = {
   left: number;
   safePerDay: number;
   topCategory: string | null;
+  categories: { name: string; amount: number }[];
   daily: { label: string; value: number }[];
 };
 export type GoalLite = { name: string; current: number; target: number } | null;
@@ -84,27 +88,31 @@ function CardShell({
   icon: Icon,
   href,
   accent,
+  delay = 0,
   children
 }: {
   title: string;
   icon: typeof BellRing;
   href: string;
   accent: string;
+  delay?: number;
   children: React.ReactNode;
 }) {
   return (
-    <Card className="flex h-full flex-col shadow-soft">
-      <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="flex items-center gap-2 text-sm">
-          <span className={cn("rounded-lg p-1.5", accent)}>
-            <Icon className="h-3.5 w-3.5" />
-          </span>
-          {title}
-        </CardTitle>
-        <SeeAll href={href} />
-      </CardHeader>
-      <CardContent className="flex-1">{children}</CardContent>
-    </Card>
+    <div className="dw-rise h-full" style={{ animationDelay: `${delay}ms` }}>
+      <Card className="flex h-full flex-col shadow-soft transition-all duration-200 hover:-translate-y-[3px] hover:shadow-lg">
+        <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <span className={cn("rounded-lg p-1.5", accent)}>
+              <Icon className="h-3.5 w-3.5" />
+            </span>
+            {title}
+          </CardTitle>
+          <SeeAll href={href} />
+        </CardHeader>
+        <CardContent className="flex-1">{children}</CardContent>
+      </Card>
+    </div>
   );
 }
 
@@ -112,6 +120,8 @@ export function NewDashboard({
   firstName,
   greeting,
   sentence,
+  reminderNudge,
+  nextLabel,
   todayTasks,
   attention,
   money,
@@ -125,6 +135,8 @@ export function NewDashboard({
   firstName: string;
   greeting: string;
   sentence: string;
+  reminderNudge: number | null;
+  nextLabel: string | null;
   todayTasks: TaskLite[];
   attention: AttentionLite;
   money: MoneyLite;
@@ -159,25 +171,38 @@ export function NewDashboard({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25 }}
+      transition={{ duration: 0.6 }}
       className="page-shell space-y-5"
     >
+      <BackgroundGlows />
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-navy-950">
             {greeting}, {firstName}
           </h1>
-          <p className="mt-1 text-sm text-muted-foreground">{sentence}</p>
+          <p className="mt-1 max-w-xl text-sm text-muted-foreground">{sentence}</p>
+          {reminderNudge ? (
+            <Link
+              href="/reminders"
+              className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+            >
+              You can clear {reminderNudge} old reminder{reminderNudge === 1 ? "" : "s"} in one tap.
+            </Link>
+          ) : null}
         </div>
-        <Link
-          href="/dashboard?view=classic"
-          className="shrink-0 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
-        >
-          Classic view
-        </Link>
+        <div className="flex shrink-0 flex-col items-end gap-2">
+          <Link
+            href="/dashboard?view=classic"
+            className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline"
+          >
+            Classic view
+          </Link>
+        </div>
       </div>
+
+      <TimeStrip nextLabel={nextLabel} />
 
       <div className="flex flex-wrap gap-2">
         {quickAdds.map((q) => (
@@ -195,7 +220,7 @@ export function NewDashboard({
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <CardShell title="Today" icon={CheckCircle2} href="/tasks" accent="bg-blue-50 text-blue-600">
+        <CardShell title="Today" icon={CheckCircle2} href="/tasks" accent="bg-blue-50 text-blue-600" delay={0}>
           {total > 0 ? (
             <div className="mb-3 flex items-center gap-3">
               <div
@@ -245,7 +270,7 @@ export function NewDashboard({
           </div>
         </CardShell>
 
-        <CardShell title="Needs attention" icon={Inbox} href="/inbox" accent="bg-rose-50 text-rose-600">
+        <CardShell title="Needs attention" icon={Inbox} href="/inbox" accent="bg-rose-50 text-rose-600" delay={50}>
           {needsAttention === 0 && attention.expiringCount === 0 ? (
             <p className="py-4 text-center text-xs text-muted-foreground">All caught up</p>
           ) : (
@@ -280,7 +305,7 @@ export function NewDashboard({
           )}
         </CardShell>
 
-        <CardShell title="Money this month" icon={Wallet} href="/money" accent="bg-emerald-50 text-emerald-600">
+        <CardShell title="Money this month" icon={Wallet} href="/money" accent="bg-emerald-50 text-emerald-600" delay={100}>
           <div className="space-y-1 text-xs">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 text-muted-foreground">
@@ -302,7 +327,9 @@ export function NewDashboard({
             </div>
           </div>
           <p className={cn("mt-2 text-[11px] font-medium", overspent ? "text-rose-600" : "text-emerald-600")}>
-            {overspent ? "You are over your income." : "You are within your income."}
+            {overspent
+              ? `You are ${formatCurrency(Math.abs(money.left), currency)} over this month.`
+              : `You have ${formatCurrency(money.left, currency)} left this month.`}
           </p>
           {total > 0 || money.daily.length > 0 ? (
             <p className="mt-1 text-[11px] text-muted-foreground">
@@ -322,14 +349,30 @@ export function NewDashboard({
               ))}
             </div>
           ) : null}
-          {money.topCategory && money.topCategory !== "Other" ? (
-            <p className="mt-2 text-[11px] text-muted-foreground">
-              Top spend: <span className="font-medium text-foreground">{money.topCategory}</span>
-            </p>
+          {money.categories.length > 0 ? (
+            <div className="mt-3 space-y-1.5">
+              {money.categories.slice(0, 3).map((c) => {
+                const maxCat = Math.max(1, ...money.categories.map((x) => x.amount));
+                return (
+                  <div key={c.name}>
+                    <div className="flex items-center justify-between text-[10px]">
+                      <span className="text-muted-foreground">{c.name}</span>
+                      <span className="font-medium text-navy-950">{formatCurrency(c.amount, currency)}</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-emerald-400"
+                        style={{ width: `${(c.amount / maxCat) * 100}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
           ) : null}
         </CardShell>
 
-        <CardShell title="Coming up" icon={CalendarDays} href="/calendar" accent="bg-blue-50 text-blue-600">
+        <CardShell title="Coming up" icon={CalendarDays} href="/calendar" accent="bg-blue-50 text-blue-600" delay={150}>
           {comingUp.length === 0 ? (
             <p className="py-4 text-center text-xs text-muted-foreground">Nothing in the next 7 days.</p>
           ) : (
@@ -350,6 +393,8 @@ export function NewDashboard({
           )}
         </CardShell>
       </div>
+
+      <MenuGlance />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="shadow-soft">

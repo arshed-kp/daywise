@@ -762,12 +762,18 @@ async function loadNewDashboard(userId: string, userName: string, currency: stri
     return { label: format(day, "EEEEE"), value };
   });
 
+  const categories = expenseByCategory
+    .map((c) => ({ name: c.category, amount: c._sum.amount ?? 0 }))
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 3);
+
   const money: MoneyLite = {
     income,
     spent,
     left,
     safePerDay: left / daysLeft,
     topCategory: topCat,
+    categories,
     daily
   };
 
@@ -864,19 +870,54 @@ async function loadNewDashboard(userId: string, userName: string, currency: stri
   const greeting =
     hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : hour < 21 ? "Good evening" : "Good night";
   const firstName = userName.split(" ")[0];
-  const notDoneToday = todayTasks.filter((t) => !t.done).length;
+  const doneToday = todayTasks.filter((t) => t.done).length;
+  const totalToday = todayTasks.length;
   const nextEvent = events[0];
-  const parts: string[] = [];
-  parts.push(`${notDoneToday} task${notDoneToday === 1 ? "" : "s"} today`);
-  if (overdueReminders.length > 0)
-    parts.push(`${overdueReminders.length} overdue reminder${overdueReminders.length === 1 ? "" : "s"}`);
-  if (nextEvent) parts.push(`${nextEvent.title} on ${format(nextEvent.start, "d MMM")}`);
-  const sentence = parts.length > 0 ? `You have ${parts.join(", ")}.` : "Nothing needs your attention.";
+
+  let sentence: string;
+  if (totalToday === 0 && events.length === 0) {
+    sentence = "Your day is free. Add one small thing to get started.";
+  } else if (totalToday > 0 && doneToday === totalToday) {
+    sentence = "All done for today. Well done! Enjoy your free time.";
+  } else if (doneToday === 0 && totalToday > 0) {
+    sentence = `A fresh day. ${totalToday} task${totalToday === 1 ? "" : "s"} ${totalToday === 1 ? "is" : "are"} waiting, and the first one is the easiest.`;
+  } else {
+    const more = totalToday - doneToday;
+    sentence = `Great start! You have already finished ${doneToday} task${doneToday === 1 ? "" : "s"}. Just ${more} more and today is done.`;
+  }
+  if (nextEvent && totalToday > 0 && doneToday < totalToday) {
+    sentence += ` The ${nextEvent.title} on ${format(nextEvent.start, "d MMM")} is coming up.`;
+  }
+  if (sentence !== "All done for today. Well done! Enjoy your free time." && sentence !== "Your day is free. Add one small thing to get started.") {
+    sentence += " Let's make it a good day.";
+  }
+
+  const reminderNudge = overdueReminders.length > 0 ? overdueReminders.length : null;
+
+  let nextLabel: string | null = null;
+  const timedToday: Date[] = [
+    ...events.filter((e) => !e.allDay).map((e) => new Date(e.start)),
+    ...reminders.map((r) => new Date(r.remindAt))
+  ]
+    .filter((d) => d.getTime() > now.getTime() && sameDay(d, now))
+    .sort((a, b) => a.getTime() - b.getTime());
+  if (timedToday[0]) {
+    const mins = Math.round((timedToday[0].getTime() - now.getTime()) / 60000);
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    const span = h > 0 ? `${h} h${m > 0 ? ` ${m} min` : ""}` : `${m} min`;
+    const src =
+      events.find((e) => !e.allDay && new Date(e.start).getTime() === timedToday[0].getTime())?.title ??
+      reminders.find((r) => new Date(r.remindAt).getTime() === timedToday[0].getTime())?.title;
+    nextLabel = src ? `${src} in ${span}` : `in ${span}`;
+  }
 
   return {
     firstName,
     greeting,
     sentence,
+    reminderNudge,
+    nextLabel,
     todayTasks,
     attention,
     money,
@@ -887,6 +928,14 @@ async function loadNewDashboard(userId: string, userName: string, currency: stri
     recentTx,
     currency
   };
+}
+
+function sameDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
 }
 
 function daysFromNow(date: Date): number {

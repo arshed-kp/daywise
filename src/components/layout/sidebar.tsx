@@ -35,26 +35,27 @@ export function SidebarNav({
                   const active =
                     pathname === item.href || pathname.startsWith(`${item.href}/`);
                   return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={onNavigate}
-                      className={cn(
-                        "group flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
-                        active
-                          ? "bg-primary text-primary-foreground shadow-glow"
-                          : "text-slate-600 hover:bg-muted hover:text-navy-950 dark:text-slate-400 dark:hover:text-slate-200"
-                      )}
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={onNavigate}
+                    className={cn(
+                      "dw-nav-item group flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
+                      active
+                        ? "dw-active bg-primary text-primary-foreground shadow-glow"
+                        : "text-slate-600 hover:bg-muted hover:text-navy-950 dark:text-slate-400 dark:hover:text-slate-200"
+                    )}
+                  >
+                    <span
+                      className="flex h-7 w-7 items-center justify-center rounded-lg"
+                      style={{ backgroundColor: active ? "rgba(255,255,255,0.2)" : item.tint }}
                     >
                       <Icon
-                        className={cn(
-                          "h-4 w-4",
-                          active
-                            ? "text-primary-foreground"
-                            : "text-slate-400 group-hover:text-navy-800 dark:group-hover:text-slate-200"
-                        )}
+                        className={cn("h-4 w-4 dw-anim", item.anim)}
+                        style={{ color: active ? "#ffffff" : item.color }}
                       />
-                      <span className="flex-1">{item.title}</span>
+                    </span>
+                    <span className="flex-1">{item.title}</span>
                       {item.href === "/inbox" && pendingInbox > 0 ? (
                         <span
                           className={cn(

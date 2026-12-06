@@ -1,0 +1,95 @@
+/* DAYWISE dashboard + nav animations (transform/opacity only) */
+
+@keyframes dw-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.14); }
+}
+@keyframes dw-twinkle {
+  0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  50% { transform: scale(1.18) rotate(8deg); opacity: 0.75; }
+}
+@keyframes dw-flip {
+  0%, 100% { transform: rotateX(0deg); }
+  50% { transform: rotateX(180deg); }
+}
+@keyframes dw-ring {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(14deg); }
+  40% { transform: rotate(-10deg); }
+  60% { transform: rotate(8deg); }
+  80% { transform: rotate(-4deg); }
+}
+@keyframes dw-wiggle {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-6deg); }
+  75% { transform: rotate(6deg); }
+}
+@keyframes dw-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+@keyframes dw-slide {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(4px); }
+}
+@keyframes dw-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes dw-turn {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes dw-float {
+  0%, 100% { transform: translate(0, 0); }
+  50% { transform: translate(0, -18px); }
+}
+@keyframes dw-drift {
+  from { transform: translateX(-10%); }
+  to { transform: translateX(110%); }
+}
+@keyframes dw-rays {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes dw-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+@keyframes dw-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.dw-anim-pulse { animation: dw-pulse 1.8s ease-in-out infinite; animation-play-state: paused; }
+.dw-anim-twinkle { animation: dw-twinkle 1.6s ease-in-out infinite; animation-play-state: paused; }
+.dw-anim-flip { animation: dw-flip 2.4s ease-in-out infinite; animation-play-state: paused; }
+.dw-anim-ring { animation: dw-ring 1.6s ease-in-out infinite; animation-play-state: paused; }
+.dw-anim-wiggle { animation: dw-wiggle 1.4s ease-in-out infinite; animation-play-state: paused; }
+.dw-anim-bounce { animation: dw-bounce 1.2s ease-in-out infinite; animation-play-state: paused; }
+.dw-anim-slide { animation: dw-slide 1.6s ease-in-out infinite; animation-play-state: paused; }
+.dw-anim-spin { animation: dw-spin 3s linear infinite; animation-play-state: paused; }
+.dw-anim-turn { animation: dw-turn 6s linear infinite; animation-play-state: paused; }
+
+.dw-nav-item:hover .dw-anim,
+.dw-nav-item.dw-active .dw-anim {
+  animation-play-state: running;
+}
+
+.dw-glow { animation: dw-float 16s ease-in-out infinite; }
+.dw-cloud { animation: dw-drift linear infinite; }
+.dw-sun-rays { animation: dw-rays 24s linear infinite; }
+.dw-marker { animation: dw-bob 3s ease-in-out infinite; }
+.dw-rise { animation: dw-rise 0.6s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .dw-anim,
+  .dw-glow,
+  .dw-cloud,
+  .dw-sun-rays,
+  .dw-marker,
+  .dw-rise {
+    animation: none !important;
+  }
+  .dw-rise { opacity: 1 !important; transform: none !important; }
+}
