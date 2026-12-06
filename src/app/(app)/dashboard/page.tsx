@@ -196,7 +196,8 @@ export default async function DashboardPage({
   const taskProgress = percent(todayCompleted, todayTotal);
   const firstName = user.name.split(" ")[0];
   const hour = now.getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const greeting =
+    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : hour < 21 ? "Good evening" : "Good night";
 
   const monthKeys = Array.from({ length: 6 }, (_, index) =>
     format(subMonths(now, 5 - index), "yyyy-MM")
@@ -860,7 +861,8 @@ async function loadNewDashboard(userId: string, userName: string, currency: stri
     .map((t) => ({ id: t.id, title: t.title, amount: t.amount, kind: t.kind }));
 
   const hour = now.getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const greeting =
+    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : hour < 21 ? "Good evening" : "Good night";
   const firstName = userName.split(" ")[0];
   const notDoneToday = todayTasks.filter((t) => !t.done).length;
   const nextEvent = events[0];

@@ -83,7 +83,8 @@ const groupMeta: { key: InboxFeedItem["group"]; label: string }[] = [
 
 function greeting(name: string) {
   const h = new Date().getHours();
-  const part = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  const part =
+    h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : h < 21 ? "Good evening" : "Good night";
   const Icon = h < 12 ? Sun : h < 17 ? CloudSun : Moon;
   return { text: `${part}, ${name.split(" ")[0]}.`, Icon };
 }
