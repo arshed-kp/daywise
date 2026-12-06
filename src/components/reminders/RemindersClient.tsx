@@ -133,7 +133,10 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
   const [repeat, setRepeat] = useState("none");
   const [remindBefore, setRemindBefore] = useState("1-day");
   const [notes, setNotes] = useState("");
+  const [email, setEmail] = useState(false);
   const [savedMsg, setSavedMsg] = useState(false);
+  const [showAllOverdue, setShowAllOverdue] = useState(false);
+  const [moreOptions, setMoreOptions] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const notifiedRef = useRef<Set<string>>(new Set());
 
@@ -208,7 +211,6 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
     if (sameDay(d, now)) return "today";
     const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
     if (sameDay(d, tomorrow)) return "tomorrow";
-    if (d.getTime() <= now.getTime() + 7 * 24 * 60 * 60 * 1000) return "week";
     return "later";
   };
 
@@ -228,7 +230,6 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
     { key: "overdue", label: "Overdue" },
     { key: "today", label: "Today" },
     { key: "tomorrow", label: "Tomorrow" },
-    { key: "week", label: "This week" },
     { key: "later", label: "Later" },
     { key: "done", label: "Done" }
   ];
@@ -290,6 +291,13 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
     setReminders((prev) => prev.filter((r) => !r.completed));
   };
 
+  const handleMarkAllOverdue = async () => {
+    if (!window.confirm("Mark all overdue reminders as done?")) return;
+    for (const r of overdue) {
+      await handleComplete(r.id, false);
+    }
+  };
+
   const isPast = when && new Date(when) < now;
 
   return (
@@ -344,7 +352,6 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
                 ref={titleRef}
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Doctor visit, Passport expires, Team meeting"
                 required
               />
             </div>
@@ -360,7 +367,7 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
               />
               {isPast ? (
                 <p className="text-[11px] font-medium text-rose-600">
-                  That date is in the past. Pick a future date.
+                  Please choose a future date.
                 </p>
               ) : null}
             </div>
@@ -390,58 +397,83 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
               </div>
               <input type="hidden" name="type" value={type} />
             </div>
-            <div className="space-y-2">
-              <Label>Repeat?</Label>
-              <Select name="repeat" value={repeat} onValueChange={setRepeat}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Does not repeat</SelectItem>
-                  <SelectItem value="daily">Every day</SelectItem>
-                  <SelectItem value="weekly">Every week</SelectItem>
-                  <SelectItem value="monthly">Every month</SelectItem>
-                  <SelectItem value="yearly">Every year</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Remind me</Label>
-              <Select name="remindBefore" value={remindBefore} onValueChange={setRemindBefore}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {remindBeforeOptions.map((o) => (
-                    <SelectItem key={o.value} value={o.value}>
-                      {o.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                name="emailReminder"
-                id="email-reminder"
-                className="h-3.5 w-3.5"
-              />
-              <Label htmlFor="email-reminder" className="text-[11px] font-normal">
-                Remind me by email
-              </Label>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="reminder-notes">Notes</Label>
-              <Textarea
-                id="reminder-notes"
-                name="notes"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Optional details"
-                className="min-h-[70px]"
-              />
-            </div>
+
+            <button
+              type="button"
+              onClick={() => setMoreOptions((v) => !v)}
+              className="text-[11px] font-medium text-primary hover:underline"
+            >
+              {moreOptions ? "Fewer options" : "More options"}
+            </button>
+
+            {moreOptions ? (
+              <div className="space-y-2">
+                <div className="space-y-2">
+                  <Label>Repeat?</Label>
+                  <Select name="repeat" value={repeat} onValueChange={setRepeat}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Does not repeat</SelectItem>
+                      <SelectItem value="daily">Every day</SelectItem>
+                      <SelectItem value="weekly">Every week</SelectItem>
+                      <SelectItem value="monthly">Every month</SelectItem>
+                      <SelectItem value="yearly">Every year</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-2">
+                  <Label>Remind me</Label>
+                  <Select name="remindBefore" value={remindBefore} onValueChange={setRemindBefore}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {remindBeforeOptions.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="email-reminder" className="text-[11px] font-normal">
+                    Remind me by email
+                  </Label>
+                  <label className="relative inline-flex cursor-pointer items-center">
+                    <input
+                      type="checkbox"
+                      name="emailReminder"
+                      id="email-reminder"
+                      checked={email}
+                      onChange={(e) => setEmail(e.target.checked)}
+                      className="peer sr-only"
+                    />
+                    <span className="h-5 w-9 rounded-full bg-slate-200 transition-colors peer-checked:bg-primary" />
+                    <span className="absolute left-0.5 h-4 w-4 rounded-full bg-white transition-transform peer-checked:translate-x-4" />
+                  </label>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="reminder-notes">Notes</Label>
+                  <Textarea
+                    id="reminder-notes"
+                    name="notes"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="min-h-[70px]"
+                  />
+                </div>
+              </div>
+            ) : (
+              <>
+                <input type="hidden" name="repeat" value={repeat} />
+                <input type="hidden" name="remindBefore" value={remindBefore} />
+                <input type="hidden" name="emailReminder" value={email ? "on" : ""} />
+                <input type="hidden" name="notes" value={notes} />
+              </>
+            )}
           </ActionForm>
           {savedMsg ? (
             <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-emerald-600">
@@ -503,12 +535,12 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
           ) : null}
         </div>
 
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1">
           <button
             type="button"
             onClick={() => setTypeFilter("all")}
             className={cn(
-              "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+              "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
               typeFilter === "all"
                 ? "border-yellow-400 bg-yellow-100 text-yellow-800"
                 : "border-slate-200 text-slate-600 hover:bg-muted"
@@ -525,7 +557,7 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
                 type="button"
                 onClick={() => setTypeFilter(active ? "all" : key)}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  "inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
                   active
                     ? "border-yellow-400 bg-yellow-100 text-yellow-800"
                     : "border-slate-200 text-slate-600 hover:bg-muted"
@@ -564,19 +596,38 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
             {filtered.length === 0 ? (
               <EmptyState
                 icon={BellRing}
-                title="Nothing coming up. Add your first important date."
+                title="Nothing coming up. Add your first reminder."
                 description="Type what you want to remember and pick a date."
               />
             ) : (
               <div className="space-y-4">
                 {groups.map((g) => {
-                  const items = filtered.filter((r) => groupOf(r) === g.key);
-                  if (items.length === 0) return null;
+                  const allItems = filtered.filter((r) => groupOf(r) === g.key);
+                  if (allItems.length === 0) return null;
+                  const isOverdueGroup = g.key === "overdue";
+                  const items = isOverdueGroup && !showAllOverdue ? allItems.slice(0, 3) : allItems;
+                  const hiddenCount = allItems.length - items.length;
                   return (
                     <div key={g.key}>
-                      <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                        {g.label}
-                      </p>
+                      {isOverdueGroup ? (
+                        <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+                          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-rose-600">
+                            These need your attention
+                          </p>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-[10px]"
+                            onClick={handleMarkAllOverdue}
+                          >
+                            Mark all as done
+                          </Button>
+                        </div>
+                      ) : (
+                        <p className="mb-1.5 px-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                          {g.label}
+                        </p>
+                      )}
                       <div className="divide-y">
                         {items.map((r) => {
                           const cfg = typeConfig[r.type] ?? typeConfig.other;
@@ -609,17 +660,19 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
 
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <span className={cn("inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium", cfg.chip)}>
-                                    <Icon className="h-3 w-3" />
-                                    {cfg.label}
-                                  </span>
+                                  {r.type !== "other" ? (
+                                    <span className={cn("inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium", cfg.chip)}>
+                                      <Icon className="h-3 w-3" />
+                                      {cfg.label}
+                                    </span>
+                                  ) : null}
                                   <p className={cn("text-sm font-medium text-navy-950", isDone && "line-through")}>
                                     {r.title}
                                   </p>
                                   {r.repeat !== "none" ? (
                                     <Badge variant="muted" className="gap-1 px-1.5 py-0 text-[10px]">
                                       <Repeat2 className="h-2.5 w-2.5" />
-                                      {r.repeat}
+                                      Repeats {r.repeat}
                                     </Badge>
                                   ) : null}
                                 </div>
@@ -633,9 +686,7 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
                                   <span className="ml-2 text-[10px] font-medium">
                                     {isDone && r.completedAt
                                       ? `Completed ${friendlyDay(r.completedAt)}`
-                                      : isOverdue
-                                        ? relativeTime(r.remindAt)
-                                        : relativeTime(r.remindAt)}
+                                      : relativeTime(r.remindAt)}
                                   </span>
                                 </p>
                                 {r.notes ? (
@@ -647,15 +698,15 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
                                 href={googleCalUrl(r)}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 px-2 py-1 text-[10px] font-medium text-slate-600 transition-colors hover:bg-muted"
+                                className="hidden"
                                 title="Add to Google Calendar"
                               >
                                 <CalendarDays className="h-3 w-3" />
-                                <span className="hidden sm:inline">Google Calendar</span>
+                                <span>Google Calendar</span>
                               </a>
 
-                              {isOverdue ? (
-                                <div className="flex shrink-0 items-center gap-1">
+                              <div className="flex shrink-0 items-center gap-1">
+                                {!isDone ? (
                                   <Button
                                     size="sm"
                                     variant="default"
@@ -664,16 +715,7 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
                                   >
                                     Done
                                   </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 px-2 text-[11px]"
-                                    onClick={() => setEditing(r)}
-                                  >
-                                    Change date
-                                  </Button>
-                                </div>
-                              ) : (
+                                ) : null}
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
                                     <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="More actions">
@@ -681,7 +723,7 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
                                     </Button>
                                   </DropdownMenuTrigger>
                                   <DropdownMenuContent align="end">
-                                    <DropdownMenuItem onClick={() => setEditing(r)}>Edit</DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => setEditing(r)}>Change date</DropdownMenuItem>
                                     <DropdownMenuItem onClick={() => handleSnooze(r.id, 60)}>
                                       Snooze 1 hour
                                     </DropdownMenuItem>
@@ -699,10 +741,22 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
                                     </DropdownMenuItem>
                                   </DropdownMenuContent>
                                 </DropdownMenu>
-                              )}
+                              </div>
                             </div>
                           );
                         })}
+                        {hiddenCount > 0 ? (
+                          <div className="pt-2">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-7 text-[11px]"
+                              onClick={() => setShowAllOverdue(true)}
+                            >
+                              Show {hiddenCount} more
+                            </Button>
+                          </div>
+                        ) : null}
                       </div>
                     </div>
                   );
