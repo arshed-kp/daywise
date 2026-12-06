@@ -152,9 +152,9 @@ export function TodaysPlan() {
     return upcoming?.id ?? null;
   }, [sorted]);
 
-  const visible = settings.hideCompleted
-    ? sorted.filter((item) => !item.done)
-    : sorted;
+  const activeItems = sorted.filter((item) => !item.done);
+  const doneItems = sorted.filter((item) => item.done);
+  const visible = activeItems;
 
   const handleAdd = async () => {
     if (!text.trim()) {
@@ -200,7 +200,7 @@ export function TodaysPlan() {
       setDragId(null);
       return;
     }
-    const ordered = [...sorted];
+    const ordered = [...activeItems];
     const fromIdx = ordered.findIndex((i) => i.id === dragId);
     const toIdx = ordered.findIndex((i) => i.id === targetId);
     if (fromIdx < 0 || toIdx < 0) {
@@ -386,7 +386,7 @@ export function TodaysPlan() {
         </div>
       ) : null}
 
-      {visible.length === 0 ? (
+      {visible.length === 0 && doneItems.length === 0 ? (
         <p className="py-6 text-center text-xs text-muted-foreground">
           Nothing planned. Add your first task for today.
         </p>
@@ -487,6 +487,38 @@ export function TodaysPlan() {
           </AnimatePresence>
         </div>
       )}
+
+      {!settings.hideCompleted && doneItems.length > 0 ? (
+        <div className="mt-3 space-y-1 border-t border-yellow-200 pt-2">
+          <p className="px-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-600">
+            Done
+          </p>
+          {doneItems.map((item) => (
+            <div key={item.id} className="flex items-center gap-2 rounded-lg px-1.5 py-1 opacity-70">
+              <button
+                type="button"
+                onClick={() => handleToggle(item.id)}
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-emerald-300 bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-ring"
+                aria-label="Mark not done"
+              >
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+              </button>
+              {item.time ? (
+                <span className="w-[64px] shrink-0 text-[11px] font-medium text-yellow-700">
+                  {formatPlanTime(item.time, settings.format)}
+                </span>
+              ) : null}
+              <span className="min-w-0 flex-1 truncate text-sm line-through">{item.title}</span>
+              <ConfirmDelete
+                action={deletePlanItemAction}
+                id={item.id}
+                title="Delete this task?"
+                description="The task will be removed."
+              />
+            </div>
+          ))}
+        </div>
+      ) : null}
     </motion.div>
   );
 }
