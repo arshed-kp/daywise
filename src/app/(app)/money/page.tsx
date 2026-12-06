@@ -56,6 +56,7 @@ import {
 } from "@/components/ui/select";
 import { StatCard } from "@/components/ui/stat-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MoneyFlow } from "@/components/money/MoneyFlow";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 
@@ -126,7 +127,7 @@ type TransactionRow = {
 export default async function MoneyPage({
   searchParams
 }: {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ month?: string; view?: string }>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
@@ -244,9 +245,34 @@ export default async function MoneyPage({
   const prevMonth = format(addMonths(selectedMonth, -1), "yyyy-MM");
   const nextMonth = format(addMonths(selectedMonth, 1), "yyyy-MM");
   const todayDate = toDateInputValue(new Date());
+  const lastMonthKey = format(addMonths(selectedMonth, -1), "yyyy-MM");
+  const lastMonthExpense = trendExpenses
+    .filter((item) => format(item.date, "yyyy-MM") === lastMonthKey)
+    .reduce((sum, item) => sum + item.amount, 0);
+  const newMoney = process.env.NEW_MONEY === "true";
+  const showNew = newMoney && params.view !== "classic";
 
   return (
     <div className="page-shell">
+      {showNew ? (
+        <div className="mb-5 space-y-3">
+          <div className="flex justify-end">
+            <Link
+              href="/money?view=classic"
+              className="text-xs font-medium text-muted-foreground underline-offset-2 hover:underline"
+            >
+              Classic view
+            </Link>
+          </div>
+          <MoneyFlow
+            totalIncome={totalIncome}
+            totalExpense={totalExpense}
+            lastMonthExpense={lastMonthExpense}
+            categoryGroups={categoryGroups.map((c) => ({ category: c.category, sum: c._sum.amount ?? 0 }))}
+            currency={user.currency}
+          />
+        </div>
+      ) : null}
       <PageHeader
         title="Money"
         description="A clear record of what comes in, what goes out and what you are building."
