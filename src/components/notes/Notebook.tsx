@@ -5,6 +5,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarDays,
   Lightbulb,
+  ListChecks,
+  Notebook as NotebookIcon,
   Pin,
   PinOff,
   Search,
@@ -54,13 +56,14 @@ export type NotebookNote = {
 };
 
 export function Notebook({ notes: initialNotes }: { notes: NotebookNote[] }) {
-  const [tab, setTab] = useState<"notes" | "todo">("notes");
+  const [tab, setTab] = useState<"notes" | "todo">("todo");
   const [notes, setNotes] = useState(initialNotes);
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [editing, setEditing] = useState<NotebookNote | null>(null);
   const [savedMsg, setSavedMsg] = useState(false);
   const [showDate, setShowDate] = useState(false);
+  const [moreNotes, setMoreNotes] = useState(false);
 
   const filtered = useMemo(() => {
     return [...notes]
@@ -82,27 +85,29 @@ export function Notebook({ notes: initialNotes }: { notes: NotebookNote[] }) {
       <div className="flex gap-2">
         <button
           type="button"
-          onClick={() => setTab("notes")}
+          onClick={() => setTab("todo")}
           className={cn(
-            "rounded-t-xl px-4 py-2 text-sm font-medium transition-colors",
-            tab === "notes"
-              ? "bg-yellow-100 text-yellow-800 shadow-sm"
+            "inline-flex items-center gap-1.5 rounded-t-xl px-4 py-2 text-sm transition-colors",
+            tab === "todo"
+              ? "bg-yellow-100 font-bold text-yellow-800 shadow-sm"
               : "bg-muted/40 text-muted-foreground hover:bg-muted"
           )}
         >
-          My Notes
+          <ListChecks className="h-4 w-4" />
+          Today&apos;s To-Do
         </button>
         <button
           type="button"
-          onClick={() => setTab("todo")}
+          onClick={() => setTab("notes")}
           className={cn(
-            "rounded-t-xl px-4 py-2 text-sm font-medium transition-colors",
-            tab === "todo"
-              ? "bg-yellow-100 text-yellow-800 shadow-sm"
+            "inline-flex items-center gap-1.5 rounded-t-xl px-4 py-2 text-sm transition-colors",
+            tab === "notes"
+              ? "bg-yellow-100 font-bold text-yellow-800 shadow-sm"
               : "bg-muted/40 text-muted-foreground hover:bg-muted"
           )}
         >
-          Today&apos;s To-Do
+          <NotebookIcon className="h-4 w-4" />
+          My Notes
         </button>
       </div>
 
@@ -128,80 +133,103 @@ export function Notebook({ notes: initialNotes }: { notes: NotebookNote[] }) {
                 >
                   <div className="space-y-2">
                     <Label htmlFor="note-title">Title</Label>
-                    <Input id="note-title" name="title" placeholder="Doctor visit, Wi-Fi password, Trip ideas" required />
+                    <Input id="note-title" name="title" required />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="note-content">Write your note</Label>
                     <Textarea
                       id="note-content"
                       name="content"
-                      placeholder="Write the details here..."
                       className="min-h-[160px] bg-[repeating-linear-gradient(transparent,transparent_27px,rgba(0,0,0,0.06)_28px)] leading-7"
                       required
                     />
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      id="note-has-date"
-                      checked={showDate}
-                      onChange={(e) => setShowDate(e.target.checked)}
-                      className="h-3.5 w-3.5"
-                    />
-                    <Label htmlFor="note-has-date" className="text-[11px] font-normal">
-                      Add a date?
-                    </Label>
-                  </div>
-                  {showDate ? (
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <Label htmlFor="note-date">Date</Label>
-                        <Input id="note-date" name="noteDate" type="date" />
+                  <button
+                    type="button"
+                    onClick={() => setMoreNotes((v) => !v)}
+                    className="text-[11px] font-medium text-primary hover:underline"
+                  >
+                    {moreNotes ? "Fewer options" : "More options"}
+                  </button>
+                  {moreNotes ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          id="note-has-date"
+                          checked={showDate}
+                          onChange={(e) => setShowDate(e.target.checked)}
+                          className="h-3.5 w-3.5"
+                        />
+                        <Label htmlFor="note-has-date" className="text-[11px] font-normal">
+                          Add a date
+                        </Label>
                       </div>
+                      {showDate ? (
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-2">
+                            <Label htmlFor="note-date">Date</Label>
+                            <Input id="note-date" name="noteDate" type="date" />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="note-time">Time</Label>
+                            <Input id="note-time" name="noteTime" type="time" />
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <input type="hidden" name="noteDate" value="" />
+                          <input type="hidden" name="noteTime" value="" />
+                        </>
+                      )}
                       <div className="space-y-2">
-                        <Label htmlFor="note-time">Time</Label>
-                        <Input id="note-time" name="noteTime" type="time" />
+                        <Label>Type</Label>
+                        <div className="flex flex-nowrap gap-1.5 overflow-x-auto pb-1">
+                          {Object.entries(noteTypes).map(([key, cfg]) => {
+                            const Icon = cfg.icon;
+                            return (
+                              <label
+                                key={key}
+                                className={cn(
+                                  "inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium",
+                                  "border-slate-200 text-slate-600 hover:bg-muted",
+                                  "has-[:checked]:border-yellow-400 has-[:checked]:bg-yellow-100 has-[:checked]:text-yellow-800"
+                                )}
+                              >
+                                <input type="radio" name="type" value={key} defaultChecked={key === "general"} className="sr-only" />
+                                <Icon className="h-3 w-3" />
+                                {cfg.label}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input type="checkbox" name="pinned" id="note-pinned" className="h-3.5 w-3.5" />
+                        <Label htmlFor="note-pinned" className="text-[11px] font-normal">
+                          Pin to top
+                        </Label>
                       </div>
                     </div>
-                  ) : null}
-                  <div className="space-y-2">
-                    <Label>Type</Label>
-                    <div className="flex flex-wrap gap-1.5">
-                      {Object.entries(noteTypes).map(([key, cfg]) => {
-                        const Icon = cfg.icon;
-                        return (
-                          <label
-                            key={key}
-                            className={cn(
-                              "inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium",
-                              "border-slate-200 text-slate-600 hover:bg-muted",
-                              "has-[:checked]:border-yellow-400 has-[:checked]:bg-yellow-100 has-[:checked]:text-yellow-800"
-                            )}
-                          >
-                            <input type="radio" name="type" value={key} defaultChecked={key === "general"} className="sr-only" />
-                            <Icon className="h-3 w-3" />
-                            {cfg.label}
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input type="checkbox" name="pinned" id="note-pinned" className="h-3.5 w-3.5" />
-                    <Label htmlFor="note-pinned" className="text-[11px] font-normal">
-                      Pin to top
-                    </Label>
-                  </div>
+                  ) : (
+                    <>
+                      <input type="hidden" name="type" value="general" />
+                      <input type="hidden" name="pinned" value="" />
+                      <input type="hidden" name="noteDate" value="" />
+                      <input type="hidden" name="noteTime" value="" />
+                    </>
+                  )}
                 </ActionForm>
                 {savedMsg ? (
                   <p className="text-[11px] font-medium text-emerald-600">
-                    Saved! It is now on your Calendar.
+                    Saved!
                   </p>
                 ) : null}
               </CardContent>
             </Card>
 
             <div className="space-y-4">
+              {notes.length > 0 ? (
               <div className="flex flex-col gap-2 sm:flex-row">
                 <div className="relative flex-1">
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -242,13 +270,14 @@ export function Notebook({ notes: initialNotes }: { notes: NotebookNote[] }) {
                   ))}
                 </div>
               </div>
+              ) : null}
 
               {filtered.length === 0 ? (
                 <Card>
                   <CardContent className="pt-5">
                     <EmptyState
                       icon={StickyNote}
-                      title="No notes yet. Write your first note."
+                      title="No notes yet. Write a title and your note on the left."
                       description="Add a note when there is something you want to keep."
                     />
                   </CardContent>

@@ -30,7 +30,7 @@ export default async function NotesPage() {
     <div className="page-shell">
       <PageHeader
         title="Notes"
-        description="Keep useful details close without turning them into mental noise."
+        description="Plan your day in To-Do. Keep important details in My Notes."
       />
       <Notebook notes={serialized} />
     </div>

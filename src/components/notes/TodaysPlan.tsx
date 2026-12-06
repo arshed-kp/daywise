@@ -96,6 +96,7 @@ export function TodaysPlan() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [showSettings, setShowSettings] = useState(false);
+  const [planSaved, setPlanSaved] = useState(false);
   const [ready, setReady] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -175,6 +176,8 @@ export function TodaysPlan() {
     const data = await getPlanItemsAction(selectedDate);
     setItems(data as PlanItem[]);
     inputRef.current?.focus();
+    setPlanSaved(true);
+    setTimeout(() => setPlanSaved(false), 3000);
   };
 
   const handleToggle = async (id: string) => {
@@ -285,34 +288,43 @@ export function TodaysPlan() {
         </Button>
       </div>
 
-      <div className="mb-3 flex items-center gap-2">
-        <Input
-          ref={inputRef}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              handleAdd();
-            }
-          }}
-          placeholder="What do you want to do today?"
-          className="h-9 bg-white/70"
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="icon"
-          className="h-9 w-9 shrink-0"
-          onClick={() => timeRef.current?.showPicker?.()}
-          aria-label="Pick a time"
-        >
-          <Clock3 className="h-4 w-4" />
-        </Button>
-        <input ref={timeRef} type="time" className="sr-only" tabIndex={-1} />
-        <Button size="icon" className="h-9 w-9 shrink-0" onClick={handleAdd} aria-label="Add">
-          <Plus className="h-4 w-4" />
-        </Button>
+      <div className="mb-3 space-y-1">
+        <Label htmlFor="plan-add" className="text-[11px]">
+          Write what you want to do today
+        </Label>
+        <div className="flex items-center gap-2">
+          <Input
+            id="plan-add"
+            ref={inputRef}
+            autoFocus
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAdd();
+              }
+            }}
+            className="h-9 bg-white/70"
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="h-9 w-9 shrink-0"
+            onClick={() => timeRef.current?.showPicker?.()}
+            aria-label="Pick a time"
+          >
+            <Clock3 className="h-4 w-4" />
+          </Button>
+          <input ref={timeRef} type="time" className="sr-only" tabIndex={-1} />
+          <Button size="icon" className="h-9 w-9 shrink-0" onClick={handleAdd} aria-label="Add">
+            <Plus className="h-4 w-4" />
+          </Button>
+        </div>
+        {planSaved ? (
+          <p className="text-[11px] font-medium text-emerald-600">Saved!</p>
+        ) : null}
       </div>
 
       {sorted.length > 0 ? (
@@ -388,7 +400,7 @@ export function TodaysPlan() {
 
       {visible.length === 0 && doneItems.length === 0 ? (
         <p className="py-6 text-center text-xs text-muted-foreground">
-          Nothing planned. Add your first task for today.
+          Your day is empty. Write your first task above.
         </p>
       ) : (
         <div
