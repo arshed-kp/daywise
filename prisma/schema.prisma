@@ -85,6 +85,7 @@ model Reminder {
   repeat      String   @default("none")
   type        String   @default("other")
   remindBefore String  @default("on-the-day")
+  emailReminder Boolean @default(false)
   snoozedUntil DateTime?
   completed   Boolean  @default(false)
   completedAt DateTime?

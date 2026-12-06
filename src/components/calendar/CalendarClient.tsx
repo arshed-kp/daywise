@@ -47,6 +47,7 @@ interface CalendarReminder {
   repeat: string;
   type: string;
   remindBefore: string;
+  emailReminder: boolean;
   completed: boolean;
   completedAt: Date | null;
   notes: string | null;
@@ -647,6 +648,8 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
               onSuccess={() => setEditingReminder(null)}
             >
               <input type="hidden" name="id" value={editingReminder.id} />
+              <input type="hidden" name="type" value={editingReminder.type} />
+              <input type="hidden" name="remindBefore" value={editingReminder.remindBefore} />
               <div className="space-y-2">
                 <Label htmlFor="cal-edit-title">Reminder</Label>
                 <Input id="cal-edit-title" name="title" defaultValue={editingReminder.title} required />
@@ -675,6 +678,10 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
                     <SelectItem value="yearly">Every year</SelectItem>
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox id="cal-edit-email" name="emailReminder" defaultChecked={editingReminder.emailReminder} />
+                <Label htmlFor="cal-edit-email">Remind me by email</Label>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="cal-edit-notes">Notes</Label>

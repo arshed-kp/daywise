@@ -73,6 +73,22 @@ const remindBeforeMs: Record<string, number> = {
   "1-week": 7 * 24 * 60 * 60 * 1000
 };
 
+function toGCalDate(date: Date): string {
+  return date.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+}
+
+function googleCalUrl(r: Reminder): string {
+  const start = toGCalDate(new Date(r.remindAt));
+  const end = toGCalDate(new Date(new Date(r.remindAt).getTime() + 60 * 60 * 1000));
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: r.title,
+    dates: `${start}/${end}`,
+    details: r.notes ?? ""
+  });
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
 interface Reminder {
   id: string;
   userId: string;
@@ -82,6 +98,7 @@ interface Reminder {
   repeat: string;
   type: string;
   remindBefore: string;
+  emailReminder: boolean;
   snoozedUntil: Date | null;
   completed: boolean;
   completedAt: Date | null;
@@ -105,6 +122,7 @@ function sameDay(a: Date, b: Date) {
 
 export function RemindersClient({ initialReminders, defaultDate }: RemindersClientProps) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [typeFilter, setTypeFilter] = useState<string>("all");
   const [reminders, setReminders] = useState(initialReminders);
   const [search, setSearch] = useState("");
   const [editing, setEditing] = useState<Reminder | null>(null);
@@ -197,13 +215,14 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
   const filtered = useMemo(() => {
     return reminders.filter((r) => {
       if (search && !r.title.toLowerCase().includes(search.toLowerCase())) return false;
+      if (typeFilter !== "all" && r.type !== typeFilter) return false;
       if (filter === "upcoming") return !r.completed && new Date(r.remindAt) >= now;
       if (filter === "overdue") return !r.completed && new Date(r.remindAt) < now;
       if (filter === "completed") return r.completed;
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reminders, search, filter]);
+  }, [reminders, search, filter, typeFilter]);
 
   const groups: { key: Group; label: string }[] = [
     { key: "overdue", label: "Overdue" },
@@ -401,6 +420,17 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
                 </SelectContent>
               </Select>
             </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                name="emailReminder"
+                id="email-reminder"
+                className="h-3.5 w-3.5"
+              />
+              <Label htmlFor="email-reminder" className="text-[11px] font-normal">
+                Remind me by email
+              </Label>
+            </div>
             <div className="space-y-2">
               <Label htmlFor="reminder-notes">Notes</Label>
               <Textarea
@@ -471,6 +501,41 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
               <X className="h-4 w-4" />
             </button>
           ) : null}
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          <button
+            type="button"
+            onClick={() => setTypeFilter("all")}
+            className={cn(
+              "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+              typeFilter === "all"
+                ? "border-yellow-400 bg-yellow-100 text-yellow-800"
+                : "border-slate-200 text-slate-600 hover:bg-muted"
+            )}
+          >
+            All types
+          </button>
+          {Object.entries(typeConfig).map(([key, cfg]) => {
+            const Icon = cfg.icon;
+            const active = typeFilter === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTypeFilter(active ? "all" : key)}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  active
+                    ? "border-yellow-400 bg-yellow-100 text-yellow-800"
+                    : "border-slate-200 text-slate-600 hover:bg-muted"
+                )}
+              >
+                <Icon className="h-3 w-3" />
+                {cfg.label}
+              </button>
+            );
+          })}
         </div>
 
         <Card>
@@ -577,6 +642,17 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
                                   <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{r.notes}</p>
                                 ) : null}
                               </div>
+
+                              <a
+                                href={googleCalUrl(r)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 px-2 py-1 text-[10px] font-medium text-slate-600 transition-colors hover:bg-muted"
+                                title="Add to Google Calendar"
+                              >
+                                <CalendarDays className="h-3 w-3" />
+                                <span className="hidden sm:inline">Google Calendar</span>
+                              </a>
 
                               {isOverdue ? (
                                 <div className="flex shrink-0 items-center gap-1">
@@ -709,6 +785,18 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  name="emailReminder"
+                  id="edit-email-reminder"
+                  defaultChecked={editing.emailReminder}
+                  className="h-3.5 w-3.5"
+                />
+                <Label htmlFor="edit-email-reminder" className="text-[11px] font-normal">
+                  Remind me by email
+                </Label>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="edit-notes">Notes</Label>

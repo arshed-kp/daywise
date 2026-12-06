@@ -18,6 +18,7 @@ export async function createReminderAction(formData: FormData): Promise<ActionRe
     repeat: formData.get("repeat") || "none",
     type: formData.get("type") || "other",
     remindBefore: formData.get("remindBefore") || "on-the-day",
+    emailReminder: formData.get("emailReminder") === "on",
     snoozedUntil: formData.get("snoozedUntil") || undefined
   });
 
@@ -50,6 +51,7 @@ export async function updateReminderAction(formData: FormData): Promise<ActionRe
     repeat: formData.get("repeat") || "none",
     type: formData.get("type") || "other",
     remindBefore: formData.get("remindBefore") || "on-the-day",
+    emailReminder: formData.get("emailReminder") === "on",
     snoozedUntil: formData.get("snoozedUntil") || undefined
   });
 
@@ -73,6 +75,7 @@ export async function updateReminderAction(formData: FormData): Promise<ActionRe
       repeat: parsed.data.repeat,
       type: parsed.data.type,
       remindBefore: parsed.data.remindBefore,
+      emailReminder: parsed.data.emailReminder,
       snoozedUntil: parsed.data.snoozedUntil ?? null,
       completed: false,
       completedAt: null
