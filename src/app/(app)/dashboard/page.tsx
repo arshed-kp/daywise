@@ -25,6 +25,17 @@ import {
   Wallet
 } from "lucide-react";
 import { toggleTaskAction } from "@/actions/tasks";
+import { NewDashboard } from "@/components/dashboard/NewDashboard";
+import type {
+  AttentionLite,
+  DocLite,
+  GoalLite,
+  MoneyLite,
+  TaskLite,
+  TimelineItem,
+  TxLite,
+  WeekDay
+} from "@/components/dashboard/NewDashboard";
 import { PageHeader } from "@/components/ui/page-header";
 import { StatCard } from "@/components/ui/stat-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -62,8 +73,18 @@ export const metadata: Metadata = {
   title: "Dashboard"
 };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams
+}: {
+  searchParams: Promise<{ view?: string }>;
+}) {
   const user = await requireUser();
+  const params = await searchParams;
+  if (process.env.NEW_DASHBOARD === "true" && params.view !== "classic") {
+    const data = await loadNewDashboard(user.id, user.name, user.currency);
+    return <NewDashboard {...data} />;
+  }
+
   const now = new Date();
   const todayStart = startOfDay(now);
   const todayEnd = endOfDay(now);
@@ -616,6 +637,260 @@ export default async function DashboardPage() {
       </div>
     </div>
   );
+}
+
+async function loadNewDashboard(userId: string, userName: string, currency: string) {
+  const now = new Date();
+  const todayStart = startOfDay(now);
+  const todayEnd = endOfDay(now);
+  const monthStart = startOfMonth(now);
+  const weekEnd = endOfDay(addDays(now, 7));
+  const docWindowEnd = endOfDay(addDays(now, 30));
+
+  const [
+    todayTasksRaw,
+    overdueReminders,
+    inboxCount,
+    expiringDocsRaw,
+    monthIncome,
+    monthExpense,
+    expenseByCategory,
+    weekExpenses,
+    events,
+    reminders,
+    bills,
+    goals,
+    recentExpenses,
+    recentIncomes
+  ] = await Promise.all([
+    db.task.findMany({
+      where: { userId, dueDate: { gte: todayStart, lte: todayEnd } },
+      orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }]
+    }),
+    db.reminder.findMany({
+      where: { userId, completed: false, remindAt: { lt: now } },
+      orderBy: { remindAt: "asc" },
+      take: 20
+    }),
+    db.inboxItem.count({ where: { userId, status: "pending" } }),
+    db.document.findMany({
+      where: { userId, expiryDate: { not: null, gte: todayStart, lte: docWindowEnd } },
+      orderBy: { expiryDate: "asc" },
+      take: 6
+    }),
+    db.income.aggregate({
+      where: { userId, date: { gte: monthStart, lte: todayEnd } },
+      _sum: { amount: true }
+    }),
+    db.expense.aggregate({
+      where: { userId, date: { gte: monthStart, lte: todayEnd } },
+      _sum: { amount: true }
+    }),
+    db.expense.groupBy({
+      by: ["category"],
+      where: { userId, date: { gte: monthStart, lte: todayEnd } },
+      _sum: { amount: true }
+    }),
+    db.expense.findMany({
+      where: { userId, date: { gte: startOfDay(addDays(now, -6)), lte: todayEnd } },
+      select: { amount: true, date: true }
+    }),
+    db.event.findMany({
+      where: { userId, start: { gte: now, lte: weekEnd } },
+      orderBy: { start: "asc" },
+      take: 20
+    }),
+    db.reminder.findMany({
+      where: { userId, completed: false, remindAt: { gte: now, lte: weekEnd } },
+      orderBy: { remindAt: "asc" },
+      take: 20
+    }),
+    db.reminder.findMany({
+      where: { userId, completed: false, type: "bill", remindAt: { gte: now, lte: weekEnd } },
+      orderBy: { remindAt: "asc" },
+      take: 10
+    }),
+    db.savingsGoal.findMany({
+      where: { userId },
+      orderBy: { createdAt: "desc" },
+      take: 1
+    }),
+    db.expense.findMany({
+      where: { userId },
+      orderBy: { date: "desc" },
+      take: 3,
+      select: { id: true, title: true, amount: true, date: true }
+    }),
+    db.income.findMany({
+      where: { userId },
+      orderBy: { date: "desc" },
+      take: 3,
+      select: { id: true, title: true, amount: true, date: true }
+    })
+  ]);
+
+  const todayTasks: TaskLite[] = todayTasksRaw.map((t) => ({
+    id: t.id,
+    title: t.title,
+    done: t.completed
+  }));
+
+  const attention: AttentionLite = {
+    overdueCount: overdueReminders.length,
+    overdueSample: overdueReminders.slice(0, 3).map((r) => r.title),
+    inboxCount,
+    expiringCount: expiringDocsRaw.length
+  };
+
+  const income = monthIncome._sum.amount ?? 0;
+  const spent = monthExpense._sum.amount ?? 0;
+  const left = income - spent;
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const daysLeft = Math.max(1, daysInMonth - now.getDate() + 1);
+  const topCat =
+    expenseByCategory
+      .map((c) => ({ category: c.category, amount: c._sum.amount ?? 0 }))
+      .sort((a, b) => b.amount - a.amount)[0]?.category ?? null;
+
+  const daily = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(now, -6 + i);
+    const key = format(day, "yyyy-MM-dd");
+    const value = weekExpenses
+      .filter((e) => format(e.date, "yyyy-MM-dd") === key)
+      .reduce((sum, e) => sum + e.amount, 0);
+    return { label: format(day, "EEEEE"), value };
+  });
+
+  const money: MoneyLite = {
+    income,
+    spent,
+    left,
+    safePerDay: left / daysLeft,
+    topCategory: topCat,
+    daily
+  };
+
+  const seen = new Set<string>();
+  const comingUp: TimelineItem[] = [];
+  const pushItem = (item: TimelineItem) => {
+    const key = `${item.title}|${item.when}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    comingUp.push(item);
+  };
+  for (const e of events) {
+    const d = daysFromNow(e.start);
+    pushItem({
+      id: `e-${e.id}`,
+      title: e.title,
+      when: d === 0 ? "Today" : d === 1 ? "Tomorrow" : `In ${d} days`,
+      kind: "event",
+      color: "blue"
+    });
+  }
+  for (const r of reminders) {
+    if (r.type === "bill") continue;
+    const d = daysFromNow(r.remindAt);
+    pushItem({
+      id: `r-${r.id}`,
+      title: r.title,
+      when: d === 0 ? "Today" : d === 1 ? "Tomorrow" : `In ${d} days`,
+      kind: "reminder",
+      color: "amber"
+    });
+  }
+  for (const b of bills) {
+    const d = daysFromNow(b.remindAt);
+    pushItem({
+      id: `b-${b.id}`,
+      title: b.title,
+      when: d === 0 ? "Today" : d === 1 ? "Tomorrow" : `In ${d} days`,
+      kind: "bill",
+      color: "green"
+    });
+  }
+  for (const doc of expiringDocsRaw) {
+    if (!doc.expiryDate) continue;
+    const d = daysFromNow(doc.expiryDate);
+    if (d > 7) continue;
+    pushItem({
+      id: `d-${doc.id}`,
+      title: doc.title,
+      when: d < 0 ? "Overdue" : d === 0 ? "Today" : `In ${d} days`,
+      kind: "document",
+      color: "rose"
+    });
+  }
+  comingUp.sort((a, b) => a.when.localeCompare(b.when));
+
+  const week: WeekDay[] = Array.from({ length: 7 }, (_, i) => {
+    const day = addDays(now, i);
+    const key = format(day, "yyyy-MM-dd");
+    const busy =
+      events.some((e) => format(e.start, "yyyy-MM-dd") === key) ||
+      reminders.some((r) => format(r.remindAt, "yyyy-MM-dd") === key);
+    return {
+      iso: key,
+      label: format(day, "EEEEE"),
+      dayNum: format(day, "d"),
+      busy
+    };
+  });
+
+  const goal: GoalLite = goals[0]
+    ? {
+        name: goals[0].name,
+        current: goals[0].currentAmount,
+        target: goals[0].targetAmount
+      }
+    : null;
+
+  const expiringDocs: DocLite[] = expiringDocsRaw.map((d) => ({
+    id: d.id,
+    title: d.title,
+    when: d.expiryDate ? friendlyDay(d.expiryDate) : ""
+  }));
+
+  const recentTx: TxLite[] = [
+    ...recentExpenses.map((e) => ({ id: `x-${e.id}`, title: e.title, amount: e.amount, kind: "out" as const, date: e.date })),
+    ...recentIncomes.map((i) => ({ id: `i-${i.id}`, title: i.title, amount: i.amount, kind: "in" as const, date: i.date }))
+  ]
+    .sort((a, b) => b.date.getTime() - a.date.getTime())
+    .slice(0, 3)
+    .map((t) => ({ id: t.id, title: t.title, amount: t.amount, kind: t.kind }));
+
+  const hour = now.getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const firstName = userName.split(" ")[0];
+  const notDoneToday = todayTasks.filter((t) => !t.done).length;
+  const nextEvent = events[0];
+  const parts: string[] = [];
+  parts.push(`${notDoneToday} task${notDoneToday === 1 ? "" : "s"} today`);
+  if (overdueReminders.length > 0)
+    parts.push(`${overdueReminders.length} overdue reminder${overdueReminders.length === 1 ? "" : "s"}`);
+  if (nextEvent) parts.push(`${nextEvent.title} on ${format(nextEvent.start, "d MMM")}`);
+  const sentence = parts.length > 0 ? `You have ${parts.join(", ")}.` : "Nothing needs your attention.";
+
+  return {
+    firstName,
+    greeting,
+    sentence,
+    todayTasks,
+    attention,
+    money,
+    comingUp,
+    week,
+    goal,
+    expiringDocs,
+    recentTx,
+    currency
+  };
+}
+
+function daysFromNow(date: Date): number {
+  const a = startOfDay(date).getTime();
+  const b = startOfDay(new Date()).getTime();
+  return Math.round((a - b) / (24 * 60 * 60 * 1000));
 }
 
 function SummaryRow({
