@@ -20,6 +20,9 @@ export type NavItem = {
   icon: LucideIcon;
 };
 
+// Turn a section back on by removing its path from this list (one line).
+export const hiddenNavItems: string[] = ["/investments", "/grow", "/family"];
+
 export const navSections: { label: string; items: NavItem[] }[] = [
   {
     label: "View",
@@ -42,15 +45,15 @@ export const navSections: { label: string; items: NavItem[] }[] = [
     items: [
       { title: "Documents", href: "/documents", icon: FolderLock },
       { title: "Money", href: "/money", icon: Wallet },
-      { title: "Investments", href: "/investments", icon: TrendingUp }
+      { title: "Investments", href: "/investments", icon: TrendingUp },
+      { title: "Settings", href: "/settings", icon: Cog }
     ]
   },
   {
     label: "Personal",
     items: [
       { title: "GROW", href: "/grow", icon: Sprout },
-      { title: "Family", href: "/family", icon: Users },
-      { title: "Settings", href: "/settings", icon: Cog }
+      { title: "Family", href: "/family", icon: Users }
     ]
   }
 ];
@@ -60,3 +63,7 @@ export const mobileNavItems = [
   { title: "Calendar", href: "/calendar", icon: CalendarDays },
   { title: "Money", href: "/money", icon: Wallet }
 ];
+
+export function isNavHidden(href: string): boolean {
+  return hiddenNavItems.includes(href);
+}
