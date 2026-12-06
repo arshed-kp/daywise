@@ -70,7 +70,7 @@ export function AppShell({
   return (
     <div className="min-h-screen bg-background">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[272px] flex-col border-r bg-card px-4 py-5 lg:flex">
-        <SidebarNav pendingInbox={pendingInbox} onAdd={() => setAddOpen(true)} />
+        <SidebarNav pendingInbox={pendingInbox} />
       </aside>
 
       <div className="lg:pl-[272px]">
@@ -92,10 +92,6 @@ export function AppShell({
                   </SheetHeader>
                   <SidebarNav
                     pendingInbox={pendingInbox}
-                    onAdd={() => {
-                      setMenuOpen(false);
-                      setAddOpen(true);
-                    }}
                     onNavigate={() => setMenuOpen(false)}
                   />
                 </SheetContent>

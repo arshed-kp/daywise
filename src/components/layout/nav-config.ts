@@ -2,7 +2,6 @@ import type { LucideIcon } from "lucide-react";
 import {
   BellRing,
   CalendarDays,
-  CheckSquare,
   Cog,
   FolderLock,
   Inbox,
@@ -32,7 +31,6 @@ export const navSections: { label: string; items: NavItem[] }[] = [
   {
     label: "Your day",
     items: [
-      { title: "Tasks", href: "/tasks", icon: CheckSquare },
       { title: "Calendar", href: "/calendar", icon: CalendarDays },
       { title: "Reminders", href: "/reminders", icon: BellRing },
       { title: "Notes", href: "/notes", icon: NotebookPen },

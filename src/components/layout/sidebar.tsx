@@ -1,18 +1,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LockKeyhole, Plus, ShieldCheck } from "lucide-react";
+import { LockKeyhole, ShieldCheck } from "lucide-react";
 import { Brand } from "@/components/brand";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { navSections } from "@/components/layout/nav-config";
 
 export function SidebarNav({
   pendingInbox,
-  onAdd,
   onNavigate
 }: {
   pendingInbox: number;
-  onAdd?: () => void;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
@@ -22,16 +19,6 @@ export function SidebarNav({
       <div className="mb-6 flex items-center justify-between px-1">
         <Brand href="/dashboard" />
       </div>
-
-      {onAdd ? (
-        <Button
-          className="mb-5 w-full justify-center gap-2 rounded-full bg-primary text-primary-foreground shadow-glow hover:bg-primary-hover font-semibold"
-          onClick={onAdd}
-        >
-          <Plus className="h-4 w-4" />
-          Universal add
-        </Button>
-      ) : null}
 
       <div className="no-scrollbar flex-1 overflow-y-auto pb-4 space-y-6">
         {navSections.map((section) => (
