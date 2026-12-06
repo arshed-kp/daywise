@@ -57,6 +57,7 @@ import {
 import { StatCard } from "@/components/ui/stat-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MoneyFlow } from "@/components/money/MoneyFlow";
+import { QuickAddMoney } from "@/components/money/QuickAddMoney";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 
@@ -122,6 +123,7 @@ type TransactionRow = {
   category: string;
   date: Date;
   accountName?: string | null;
+  accountId?: string | null;
 };
 
 export default async function MoneyPage({
@@ -229,7 +231,8 @@ export default async function MoneyPage({
       amount: expense.amount,
       category: expense.category,
       date: expense.date,
-      accountName: expense.account?.name
+      accountName: expense.account?.name,
+      accountId: expense.accountId
     })),
     ...incomes.map((income) => ({
       id: income.id,
@@ -238,7 +241,8 @@ export default async function MoneyPage({
       amount: income.amount,
       category: income.category,
       date: income.date,
-      accountName: income.account?.name
+      accountName: income.account?.name,
+      accountId: income.accountId
     }))
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
 
@@ -270,6 +274,19 @@ export default async function MoneyPage({
             lastMonthExpense={lastMonthExpense}
             categoryGroups={categoryGroups.map((c) => ({ category: c.category, sum: c._sum.amount ?? 0 }))}
             currency={user.currency}
+          />
+          <QuickAddMoney
+            accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
+            currency={user.currency}
+            recent={transactions.slice(0, 12).map((t) => ({
+              id: t.id,
+              kind: t.kind,
+              title: t.title,
+              amount: t.amount,
+              category: t.category,
+              date: t.date.toISOString(),
+              accountId: t.accountId
+            }))}
           />
         </div>
       ) : null}

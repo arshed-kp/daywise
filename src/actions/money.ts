@@ -393,3 +393,28 @@ export async function deleteAccountAction(formData: FormData) {
   await db.account.deleteMany({ where: { id, userId: user.id } });
   revalidateMoney();
 }
+
+export async function getRecentMoneyAction() {
+  const user = await requireApiUser();
+  if (!user) return [];
+  const [expenses, incomes] = await Promise.all([
+    db.expense.findMany({
+      where: { userId: user.id },
+      orderBy: { date: "desc" },
+      take: 12,
+      select: { id: true, title: true, amount: true, category: true, date: true, accountId: true }
+    }),
+    db.income.findMany({
+      where: { userId: user.id },
+      orderBy: { date: "desc" },
+      take: 12,
+      select: { id: true, title: true, amount: true, category: true, date: true, accountId: true }
+    })
+  ]);
+  return [
+    ...expenses.map((e) => ({ id: e.id, kind: "expense", title: e.title, amount: e.amount, category: e.category, date: e.date.toISOString(), accountId: e.accountId })),
+    ...incomes.map((i) => ({ id: i.id, kind: "income", title: i.title, amount: i.amount, category: i.category, date: i.date.toISOString(), accountId: i.accountId }))
+  ]
+    .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+    .slice(0, 12);
+}
