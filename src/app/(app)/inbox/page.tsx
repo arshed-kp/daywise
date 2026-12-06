@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
 import { buildInboxFeed } from "@/lib/inbox-feed";
+import { getNotificationSettings } from "@/lib/notification-settings";
 import { ClassicInbox } from "@/components/inbox/ClassicInbox";
 import { InboxCenter } from "@/components/inbox/InboxCenter";
 
@@ -21,6 +23,27 @@ export default async function InboxPage({
   }
 
   const user = await requireUser();
-  const items = await buildInboxFeed(user.id);
-  return <InboxCenter items={items} name={user.name} />;
+  const [items, settings, resolved] = await Promise.all([
+    buildInboxFeed(user.id),
+    getNotificationSettings(user.id),
+    db.inboxItem.findMany({
+      where: { userId: user.id, status: { not: "pending" } },
+      orderBy: { updatedAt: "desc" },
+      take: 10
+    })
+  ]);
+
+  return (
+    <InboxCenter
+      items={items}
+      name={user.name}
+      settings={settings}
+      resolved={resolved.map((r) => ({
+        id: r.id,
+        title: r.title,
+        status: r.status,
+        updatedAt: r.updatedAt.toISOString()
+      }))}
+    />
+  );
 }

@@ -36,6 +36,7 @@ model User {
   familyMemberships FamilyMember[]
   familyShares      FamilyShare[]
   planItems         PlanItem[]
+  notificationSettings NotificationSettings?
 }
 
 model Task {
@@ -336,19 +337,44 @@ model FamilyShare {
 }
 
 model InboxItem {
-  id        String   @id @default(cuid())
-  userId    String
-  kind      String
-  title     String
-  detail    String?
-  payload   String?
-  status    String   @default("pending")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(cuid())
+  userId       String
+  kind         String
+  title        String
+  detail       String?
+  payload      String?
+  type         String   @default("info")
+  priority     String   @default("normal")
+  sourceType   String?
+  sourceId     String?
+  snoozedUntil DateTime?
+  read         Boolean  @default(false)
+  status       String   @default("pending")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, status])
+}
+
+model NotificationSettings {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  alerts         Boolean  @default(true)
+  documentExpiry Boolean  @default(true)
+  dailySummary   Boolean  @default(true)
+  suggestions    Boolean  @default(true)
+  weeklyReview   Boolean  @default(true)
+  quietStart     String   @default("22:00")
+  quietEnd       String   @default("07:00")
+  summaryTime    String   @default("08:00")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Activity {

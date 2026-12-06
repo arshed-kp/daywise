@@ -34,6 +34,7 @@ export type InboxFeedItem = {
   group: InboxGroup;
   needsAction: boolean;
   dateKey?: string;
+  read?: boolean;
   source: { label: string; href: string };
   main: { label: string; action: InboxAction };
   actions?: { label: string; action: InboxAction }[];
@@ -332,6 +333,7 @@ export async function buildInboxFeed(userId: string): Promise<InboxFeedItem[]> {
         sortAt: new Date(item.createdAt).getTime(),
         group: "today",
         needsAction: true,
+        read: item.read,
         source: { label: "Open inbox", href: "/inbox" },
         main: { label: "Approve", action: { kind: "approve", id: item.id } }
       });
