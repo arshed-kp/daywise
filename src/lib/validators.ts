@@ -73,7 +73,10 @@ export const reminderSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(160),
   notes: optionalText,
   remindAt: requiredDate,
-  repeat: z.enum(["none", "daily", "weekly", "monthly", "yearly"]).default("none")
+  repeat: z.enum(["none", "daily", "weekly", "monthly", "yearly"]).default("none"),
+  type: z.enum(["meeting", "doctor", "document", "bill", "event", "other"]).default("other"),
+  remindBefore: z.enum(["on-the-day", "1-day", "3-days", "1-week"]).default("on-the-day"),
+  snoozedUntil: optionalDate
 });
 
 export const noteSchema = z.object({

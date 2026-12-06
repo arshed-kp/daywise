@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { addMonths, endOfMonth, endOfWeek, format, isSameMonth, isToday, startOfMonth, startOfWeek } from "date-fns";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Plus, Star, X, BellRing, Pencil } from "lucide-react";
 import { createEventAction, deleteEventAction, updateEventAction } from "@/actions/events";
+import { updateReminderAction } from "@/actions/reminders";
 import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -44,6 +45,8 @@ interface CalendarReminder {
   title: string;
   remindAt: Date;
   repeat: string;
+  type: string;
+  remindBefore: string;
   completed: boolean;
   completedAt: Date | null;
   notes: string | null;
@@ -65,6 +68,7 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
   const [showForm, setShowForm] = useState(false);
   const [detailDate, setDetailDate] = useState<Date | null>(null);
   const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+  const [editingReminder, setEditingReminder] = useState<CalendarReminder | null>(null);
   const [starMenuId, setStarMenuId] = useState<string | null>(null);
   const [starredIds, setStarredIds] = useState<Set<string>>(new Set());
 
@@ -601,17 +605,19 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
                     {dayReminders.length > 0 ? (
                       <div className="space-y-1.5">
                         {dayReminders.map((reminder) => (
-                          <div
+                          <button
                             key={reminder.id}
+                            type="button"
+                            onClick={() => setEditingReminder(reminder)}
                             className={cn(
-                              "flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs",
+                              "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-80",
                               getReminderChipStyle(reminder)
                             )}
                           >
                             <BellRing className="h-3.5 w-3.5" />
                             <span className="min-w-0 flex-1 truncate">{reminder.title}</span>
                             <span className="text-[10px] opacity-80">{formatTime(reminder.remindAt)}</span>
-                          </div>
+                          </button>
                         ))}
                       </div>
                     ) : null}
@@ -624,6 +630,63 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
               })()}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!editingReminder} onOpenChange={(open) => { if (!open) setEditingReminder(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit reminder</DialogTitle>
+          </DialogHeader>
+          {editingReminder ? (
+            <ActionForm
+              action={updateReminderAction}
+              submitLabel="Save changes"
+              pendingLabel="Saving..."
+              footerClassName="justify-start"
+              onSuccess={() => setEditingReminder(null)}
+            >
+              <input type="hidden" name="id" value={editingReminder.id} />
+              <div className="space-y-2">
+                <Label htmlFor="cal-edit-title">Reminder</Label>
+                <Input id="cal-edit-title" name="title" defaultValue={editingReminder.title} required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="cal-edit-when">When?</Label>
+                <Input
+                  id="cal-edit-when"
+                  name="remindAt"
+                  type="datetime-local"
+                  defaultValue={toDateTimeLocalValue(editingReminder.remindAt)}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Repeat?</Label>
+                <Select name="repeat" defaultValue={editingReminder.repeat}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Does not repeat</SelectItem>
+                    <SelectItem value="daily">Every day</SelectItem>
+                    <SelectItem value="weekly">Every week</SelectItem>
+                    <SelectItem value="monthly">Every month</SelectItem>
+                    <SelectItem value="yearly">Every year</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="cal-edit-notes">Notes</Label>
+                <Textarea
+                  id="cal-edit-notes"
+                  name="notes"
+                  defaultValue={editingReminder.notes ?? ""}
+                  className="min-h-[70px]"
+                />
+              </div>
+            </ActionForm>
+          ) : null}
         </DialogContent>
       </Dialog>
     </div>

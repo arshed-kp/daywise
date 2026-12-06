@@ -83,6 +83,9 @@ model Reminder {
   notes       String?
   remindAt    DateTime
   repeat      String   @default("none")
+  type        String   @default("other")
+  remindBefore String  @default("on-the-day")
+  snoozedUntil DateTime?
   completed   Boolean  @default(false)
   completedAt DateTime?
   source      String   @default("manual")
