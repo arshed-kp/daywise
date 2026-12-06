@@ -32,6 +32,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { TodaysPlan } from "@/components/notes/TodaysPlan";
 import { formatDate } from "@/lib/dates";
+import { useDebouncedValue } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 
 type NoteType = "general" | "event" | "meeting" | "idea" | "important";
@@ -59,6 +60,7 @@ export function Notebook({ notes: initialNotes }: { notes: NotebookNote[] }) {
   const [tab, setTab] = useState<"notes" | "todo">("todo");
   const [notes, setNotes] = useState(initialNotes);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search);
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [editing, setEditing] = useState<NotebookNote | null>(null);
   const [savedMsg, setSavedMsg] = useState(false);
@@ -67,10 +69,10 @@ export function Notebook({ notes: initialNotes }: { notes: NotebookNote[] }) {
 
   const filtered = useMemo(() => {
     return [...notes]
-      .filter((n) => (search ? n.title.toLowerCase().includes(search.toLowerCase()) : true))
+      .filter((n) => (debouncedSearch ? n.title.toLowerCase().includes(debouncedSearch.toLowerCase()) : true))
       .filter((n) => (typeFilter !== "all" ? n.type === typeFilter : true))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt.getTime() - a.updatedAt.getTime());
-  }, [notes, search, typeFilter]);
+  }, [notes, debouncedSearch, typeFilter]);
 
   const handleSuccess = async () => {
     setSavedMsg(true);

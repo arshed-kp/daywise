@@ -57,6 +57,7 @@ model Task {
 
   @@index([userId, dueDate])
   @@index([userId, completed])
+  @@index([userId, dueDate, completed])
 }
 
 model Event {
@@ -98,6 +99,7 @@ model Reminder {
 
   @@index([userId, remindAt])
   @@index([userId, completed])
+  @@index([userId, remindAt, completed])
 }
 
 model Note {
@@ -115,6 +117,7 @@ model Note {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, pinned])
+  @@index([userId, noteDate])
 }
 
 model Document {

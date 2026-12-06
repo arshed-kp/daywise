@@ -13,8 +13,26 @@ export function TimeStrip({ nextLabel }: { nextLabel: string | null }) {
   const reduced = useReducedMotion();
 
   useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(id);
+    let id: ReturnType<typeof setInterval> | null = null;
+    const start = () => {
+      setNow(new Date());
+      if (id) clearInterval(id);
+      id = setInterval(() => setNow(new Date()), 60000);
+    };
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (id) clearInterval(id);
+        id = null;
+      } else {
+        start();
+      }
+    };
+    start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      if (id) clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   const seconds = now.getSeconds();

@@ -42,6 +42,7 @@ import { ClickableStatCard } from "@/components/ui/clickable-stat-card";
 import { Textarea } from "@/components/ui/textarea";
 import { friendlyDay, formatTime, relativeTime, toDateTimeLocalValue } from "@/lib/dates";
 import { parsePlanInput } from "@/lib/plan-time";
+import { useDebouncedValue } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 
 type Filter = "all" | "upcoming" | "overdue" | "completed";
@@ -125,6 +126,7 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [reminders, setReminders] = useState(initialReminders);
   const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search);
   const [editing, setEditing] = useState<Reminder | null>(null);
   const [quickText, setQuickText] = useState("");
   const [title, setTitle] = useState("");
@@ -216,7 +218,7 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
 
   const filtered = useMemo(() => {
     return reminders.filter((r) => {
-      if (search && !r.title.toLowerCase().includes(search.toLowerCase())) return false;
+      if (debouncedSearch && !r.title.toLowerCase().includes(debouncedSearch.toLowerCase())) return false;
       if (typeFilter !== "all" && r.type !== typeFilter) return false;
       if (filter === "upcoming") return !r.completed && new Date(r.remindAt) >= now;
       if (filter === "overdue") return !r.completed && new Date(r.remindAt) < now;
@@ -224,7 +226,7 @@ export function RemindersClient({ initialReminders, defaultDate }: RemindersClie
       return true;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reminders, search, filter, typeFilter]);
+  }, [reminders, debouncedSearch, filter, typeFilter]);
 
   const groups: { key: Group; label: string }[] = [
     { key: "overdue", label: "Overdue" },

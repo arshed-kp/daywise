@@ -1,3 +1,4 @@
+import { cache } from "react";
 import {
   addDays,
   addWeeks,
@@ -57,7 +58,9 @@ function timeLabel(date: Date): string {
   return date.toLocaleDateString([], { day: "numeric", month: "short" });
 }
 
-export async function buildInboxFeed(userId: string): Promise<InboxFeedItem[]> {
+export const buildInboxFeed = cache(async function buildInboxFeed(
+  userId: string
+): Promise<InboxFeedItem[]> {
   const now = new Date();
   const todayStart = startOfDay(now);
   const tomorrowStart = startOfDay(addDays(now, 1));
@@ -355,14 +358,18 @@ export async function buildInboxFeed(userId: string): Promise<InboxFeedItem[]> {
 
   void todayKey;
   return items.sort((a, b) => a.sortAt - b.sortAt);
-}
+});
 
-export async function countInboxNeedsAction(userId: string): Promise<number> {
+export const countInboxNeedsAction = cache(async function countInboxNeedsAction(
+  userId: string
+): Promise<number> {
   const feed = await buildInboxFeed(userId);
   return feed.filter((i) => i.needsAction).length;
-}
+});
 
-export async function getInboxAlertDays(userId: string): Promise<string[]> {
+export const getInboxAlertDays = cache(async function getInboxAlertDays(
+  userId: string
+): Promise<string[]> {
   const feed = await buildInboxFeed(userId);
   const days = new Set<string>();
   for (const item of feed) {
@@ -371,4 +378,4 @@ export async function getInboxAlertDays(userId: string): Promise<string[]> {
     }
   }
   return [...days];
-}
+});

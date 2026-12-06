@@ -1,18 +1,12 @@
 export function BackgroundGlows() {
   return (
-    <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-      <span
-        className="dw-glow absolute -left-24 top-10 h-72 w-72 rounded-full bg-yellow-300/30 blur-3xl"
-        style={{ animationDuration: "14s" }}
-      />
-      <span
-        className="dw-glow absolute right-0 top-1/3 h-80 w-80 rounded-full bg-blue-300/30 blur-3xl"
-        style={{ animationDuration: "18s", animationDelay: "2s" }}
-      />
-      <span
-        className="dw-glow absolute bottom-0 left-1/3 h-72 w-72 rounded-full bg-pink-300/30 blur-3xl"
-        style={{ animationDuration: "16s", animationDelay: "1s" }}
-      />
-    </div>
+    <div
+      aria-hidden
+      className="pointer-events-none fixed inset-0 -z-10"
+      style={{
+        background:
+          "radial-gradient(60% 50% at 15% 10%, rgba(253,230,138,0.25), transparent 70%), radial-gradient(50% 45% at 85% 30%, rgba(191,219,254,0.25), transparent 70%), radial-gradient(55% 45% at 40% 90%, rgba(251,207,232,0.22), transparent 70%)"
+      }}
+    />
   );
 }
