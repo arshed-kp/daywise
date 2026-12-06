@@ -3,12 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  CalendarDays,
   Check,
+  Clock3,
   Pencil,
   Plus,
   Settings,
-  Trash2,
   X
 } from "lucide-react";
 import {
@@ -22,7 +21,6 @@ import {
   updatePlanItemAction
 } from "@/actions/plan";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -32,18 +30,18 @@ import {
   SelectTrigger,
   SelectValue
 } from "@/components/ui/select";
+import { ConfirmDelete } from "@/components/ui/confirm-delete";
 import { usePlanNotifications } from "@/hooks/usePlanNotifications";
 import { addDays, format } from "date-fns";
 import { formatPlanTime, parsePlanInput } from "@/lib/plan-time";
 import { cn } from "@/lib/utils";
 
+const SETTINGS_KEY = "daywise_plan_settings";
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 
 function toISTDateInputValue(date: Date): string {
   return format(new Date(date.getTime() + IST_OFFSET_MS), "yyyy-MM-dd");
 }
-
-const SETTINGS_KEY = "daywise_plan_settings";
 
 type PlanSettings = {
   format: "12h" | "24h";
@@ -67,6 +65,7 @@ type PlanItem = {
   title: string;
   done: boolean;
   inboxId: string | null;
+  sortOrder: number;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -100,6 +99,7 @@ export function TodaysPlan() {
   const [ready, setReady] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const timeRef = useRef<HTMLInputElement>(null);
   const reduced = useReducedMotion();
 
   const selectedDate = useMemo(() => {
@@ -107,6 +107,11 @@ export function TodaysPlan() {
     const target = settings.day === "tomorrow" ? addDays(base, 1) : base;
     return toISTDateInputValue(target);
   }, [settings.day]);
+
+  const todayLabel = useMemo(
+    () => format(new Date(), "EEEE, d MMMM"),
+    []
+  );
 
   useEffect(() => {
     setSettings(loadSettings());
@@ -119,10 +124,8 @@ export function TodaysPlan() {
     getPlanItemsAction(selectedDate).then((data) => {
       if (active) setItems(data as PlanItem[]);
     });
-    const base = new Date();
-    const y = new Date(base.getTime() - 24 * 60 * 60 * 1000);
-    const yesterday = toISTDateInputValue(y);
-    getPlanItemsAction(yesterday).then((data) => {
+    const y = new Date(new Date().getTime() - 24 * 60 * 60 * 1000);
+    getPlanItemsAction(toISTDateInputValue(y)).then((data) => {
       if (active) setYesterdayItems((data as PlanItem[]).filter((i) => !i.done));
     });
     return () => {
@@ -132,10 +135,14 @@ export function TodaysPlan() {
 
   usePlanNotifications(items, settings.notify && ready);
 
-  const sorted = useMemo(
-    () => [...items].sort((a, b) => a.time.localeCompare(b.time)),
-    [items]
-  );
+  const sorted = useMemo(() => {
+    const withTime = items.filter((i) => i.time).sort((a, b) => a.time.localeCompare(b.time));
+    const noTime = items.filter((i) => !i.time).sort((a, b) => a.sortOrder - b.sortOrder);
+    return [...withTime, ...noTime];
+  }, [items]);
+
+  const doneCount = sorted.filter((i) => i.done).length;
+  const allDone = sorted.length > 0 && doneCount === sorted.length;
 
   const nextId = useMemo(() => {
     const now = new Date();
@@ -150,16 +157,20 @@ export function TodaysPlan() {
     : sorted;
 
   const handleAdd = async () => {
-    const parsed = parsePlanInput(text);
-    if (!parsed) {
+    if (!text.trim()) {
       inputRef.current?.focus();
       return;
     }
-    setText("");
+    const parsed = parsePlanInput(text);
     const formData = new FormData();
-    formData.set("text", text);
+    formData.set("text", parsed ? text : text);
     formData.set("date", selectedDate);
     formData.set("format", settings.format);
+    if (!parsed && timeRef.current?.value) {
+      formData.set("text", `${timeRef.current.value} ${text}`);
+    }
+    setText("");
+    if (timeRef.current) timeRef.current.value = "";
     await createPlanItemAction(formData);
     const data = await getPlanItemsAction(selectedDate);
     setItems(data as PlanItem[]);
@@ -206,6 +217,7 @@ export function TodaysPlan() {
   };
 
   const handleClearDone = async () => {
+    if (!window.confirm("Clear all done tasks?")) return;
     const formData = new FormData();
     formData.set("date", selectedDate);
     await clearDonePlanItemsAction(formData);
@@ -224,7 +236,7 @@ export function TodaysPlan() {
 
   const startEdit = (item: PlanItem) => {
     setEditingId(item.id);
-    setEditText(`${formatPlanTime(item.time, settings.format)} ${item.title}`);
+    setEditText(item.time ? `${formatPlanTime(item.time, settings.format)} ${item.title}` : item.title);
   };
 
   const saveEdit = async (id: string) => {
@@ -247,244 +259,234 @@ export function TodaysPlan() {
   };
 
   return (
-    <Card className="h-fit">
-      <CardHeader className="flex-row items-start justify-between space-y-0">
+    <motion.div
+      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.22 }}
+      className="relative rounded-2xl border border-yellow-200 bg-[#FAF8F3] p-5 pl-8 shadow-card"
+    >
+      {/* binding line */}
+      <div className="pointer-events-none absolute inset-y-0 left-3 w-px bg-yellow-300/70" />
+      <div className="pointer-events-none absolute inset-y-0 left-4 w-px bg-yellow-200/50" />
+
+      <div className="mb-3 flex items-start justify-between gap-2">
         <div>
-          <CardTitle className="flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-yellow-600" />
-            Today&apos;s plan
-          </CardTitle>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Type “10 am meeting”, “12:30 result” or “3pm coffee”.
-          </p>
+          <h2 className="text-lg font-semibold text-navy-950">Today, {todayLabel}</h2>
+          <p className="text-xs text-muted-foreground">A simple checklist for today.</p>
         </div>
         <Button
           variant="ghost"
           size="icon"
           className="h-8 w-8"
           onClick={() => setShowSettings((s) => !s)}
-          aria-label="Plan settings"
+          aria-label="Settings"
         >
           <Settings className="h-4 w-4" />
         </Button>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Input
-            ref={inputRef}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                handleAdd();
-              }
-            }}
-            placeholder="10 am meeting"
-            className="h-9"
-          />
-          <Button size="icon" className="h-9 w-9 shrink-0" onClick={handleAdd} aria-label="Add">
-            <Plus className="h-4 w-4" />
+      </div>
+
+      <div className="mb-3 flex items-center gap-2">
+        <Input
+          ref={inputRef}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              handleAdd();
+            }
+          }}
+          placeholder="What do you want to do today?"
+          className="h-9 bg-white/70"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="h-9 w-9 shrink-0"
+          onClick={() => timeRef.current?.showPicker?.()}
+          aria-label="Pick a time"
+        >
+          <Clock3 className="h-4 w-4" />
+        </Button>
+        <input ref={timeRef} type="time" className="sr-only" tabIndex={-1} />
+        <Button size="icon" className="h-9 w-9 shrink-0" onClick={handleAdd} aria-label="Add">
+          <Plus className="h-4 w-4" />
+        </Button>
+      </div>
+
+      {sorted.length > 0 ? (
+        <div className="mb-3 space-y-1">
+          <p className={cn("text-[11px] font-medium", allDone ? "text-emerald-600" : "text-muted-foreground")}>
+            {allDone ? "All done for today. Well done!" : `${doneCount} of ${sorted.length} done`}
+          </p>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-yellow-100">
+            <div
+              className="h-full rounded-full bg-yellow-400 transition-all"
+              style={{ width: `${(doneCount / sorted.length) * 100}%` }}
+            />
+          </div>
+        </div>
+      ) : null}
+
+      <AnimatePresence initial={false}>
+        {showSettings ? (
+          <motion.div
+            initial={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            animate={reduced ? { opacity: 1 } : { opacity: 1, height: "auto" }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
+            className="mb-3 space-y-2 rounded-xl border bg-white/60 p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <Label className="text-[11px]">Time format</Label>
+              <Select value={settings.format} onValueChange={(v) => updateSettings({ format: v as "12h" | "24h" })}>
+                <SelectTrigger className="h-7 w-[100px] text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="12h">12h</SelectItem>
+                  <SelectItem value="24h">24h</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <label className="flex items-center gap-2 text-[11px]">
+              <input type="checkbox" checked={settings.notify} onChange={(e) => updateSettings({ notify: e.target.checked })} className="h-3.5 w-3.5" />
+              Notify 10 min before and at time
+            </label>
+            <label className="flex items-center gap-2 text-[11px]">
+              <input type="checkbox" checked={settings.hideCompleted} onChange={(e) => updateSettings({ hideCompleted: e.target.checked })} className="h-3.5 w-3.5" />
+              Hide completed
+            </label>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      {yesterdayItems.length > 0 ? (
+        <div className="mb-3 space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/60 p-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-700">From yesterday</p>
+          {yesterdayItems.map((item) => (
+            <div key={item.id} className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate text-xs text-slate-600">{item.title}</span>
+              <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={() => handleMoveToToday(item.id)}>
+                Move to today
+              </Button>
+              <Button size="sm" variant="ghost" className="h-6 px-2 text-[10px] text-rose-600" onClick={() => handleDelete(item.id)}>
+                Remove
+              </Button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {sorted.some((i) => i.done) ? (
+        <div className="mb-2 flex justify-end">
+          <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={handleClearDone}>
+            Clear done
           </Button>
         </div>
+      ) : null}
 
-        {sorted.length > 0 ? (
-          <div className="space-y-1">
-            <p className="text-[11px] font-medium text-muted-foreground">
-              {sorted.filter((i) => i.done).length} of {sorted.length} done
-            </p>
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full bg-yellow-400 transition-all"
-                style={{ width: `${(sorted.filter((i) => i.done).length / sorted.length) * 100}%` }}
-              />
-            </div>
-          </div>
-        ) : null}
-
-        <AnimatePresence initial={false}>
-          {showSettings ? (
-            <motion.div
-              initial={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
-              animate={reduced ? { opacity: 1 } : { opacity: 1, height: "auto" }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, height: 0 }}
-              className="space-y-2 rounded-xl border bg-muted/30 p-3"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-[11px]">Time format</Label>
-                <Select
-                  value={settings.format}
-                  onValueChange={(v) => updateSettings({ format: v as "12h" | "24h" })}
+      {visible.length === 0 ? (
+        <p className="py-6 text-center text-xs text-muted-foreground">
+          Nothing planned. Add your first task for today.
+        </p>
+      ) : (
+        <div
+          className="space-y-0.5"
+          style={{
+            backgroundImage:
+              "repeating-linear-gradient(transparent, transparent 31px, rgba(0,0,0,0.05) 32px)"
+          }}
+        >
+          <AnimatePresence initial={false}>
+            {visible.map((item) => {
+              const isNext = item.id === nextId;
+              return (
+                <motion.div
+                  key={item.id}
+                  layout
+                  draggable
+                  onDragStart={() => setDragId(item.id)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => handleDrop(item.id)}
+                  initial={reduced ? { opacity: 0 } : { opacity: 0, x: -12 }}
+                  animate={reduced ? { opacity: 1 } : { opacity: 1, x: 0 }}
+                  exit={reduced ? { opacity: 0 } : { opacity: 0, x: 12 }}
+                  transition={{ duration: 0.18 }}
+                  className={cn(
+                    "flex items-center gap-2 rounded-lg px-1.5 py-1.5",
+                    isNext && "bg-yellow-50",
+                    item.done && "opacity-60"
+                  )}
                 >
-                  <SelectTrigger className="h-7 w-[100px] text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="12h">12h</SelectItem>
-                    <SelectItem value="24h">24h</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <Label className="text-[11px]">Day</Label>
-                <Select
-                  value={settings.day}
-                  onValueChange={(v) => updateSettings({ day: v as "today" | "tomorrow" })}
-                >
-                  <SelectTrigger className="h-7 w-[100px] text-xs">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="today">Today</SelectItem>
-                    <SelectItem value="tomorrow">Tomorrow</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <label className="flex items-center gap-2 text-[11px]">
-                <input
-                  type="checkbox"
-                  checked={settings.notify}
-                  onChange={(e) => updateSettings({ notify: e.target.checked })}
-                  className="h-3.5 w-3.5"
-                />
-                Notify 10 min before and at time
-              </label>
-              <label className="flex items-center gap-2 text-[11px]">
-                <input
-                  type="checkbox"
-                  checked={settings.hideCompleted}
-                  onChange={(e) => updateSettings({ hideCompleted: e.target.checked })}
-                  className="h-3.5 w-3.5"
-                />
-                Hide completed
-              </label>
-            </motion.div>
-          ) : null}
-        </AnimatePresence>
-
-        {yesterdayItems.length > 0 ? (
-          <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/50 p-2.5">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-700">
-              From yesterday
-            </p>
-            {yesterdayItems.map((item) => (
-              <div key={item.id} className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-xs text-slate-600">{item.title}</span>
-                <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={() => handleMoveToToday(item.id)}>
-                  Move to today
-                </Button>
-                <Button size="sm" variant="ghost" className="h-6 px-2 text-[10px] text-rose-600" onClick={() => handleDelete(item.id)}>
-                  Remove
-                </Button>
-              </div>
-            ))}
-          </div>
-        ) : null}
-
-        {sorted.some((i) => i.done) ? (
-          <div className="flex justify-end">
-            <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={handleClearDone}>
-              Clear done
-            </Button>
-          </div>
-        ) : null}
-
-        {visible.length === 0 ? (
-          <p className="py-4 text-center text-xs text-muted-foreground">
-            Nothing planned. Add an item above.
-          </p>
-        ) : (
-          <div className="space-y-1.5">
-            <AnimatePresence initial={false}>
-              {visible.map((item) => {
-                const isNext = item.id === nextId;
-                return (
-                  <motion.div
-                    key={item.id}
-                    layout
-                    draggable
-                    onDragStart={() => setDragId(item.id)}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={() => handleDrop(item.id)}
-                    initial={reduced ? { opacity: 0 } : { opacity: 0, x: -12 }}
-                    animate={reduced ? { opacity: 1 } : { opacity: 1, x: 0 }}
-                    exit={reduced ? { opacity: 0 } : { opacity: 0, x: 12 }}
-                    transition={{ duration: 0.18 }}
-                    className={cn(
-                      "flex items-center gap-2 rounded-xl border px-2.5 py-2",
-                      isNext && "border-yellow-300 bg-yellow-50/60",
-                      item.done && "opacity-60"
-                    )}
+                  <button
+                    type="button"
+                    onClick={() => handleToggle(item.id)}
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-slate-300 focus:outline-none focus:ring-2 focus:ring-ring"
+                    aria-label={item.done ? "Mark not done" : "Mark done"}
                   >
-                    <button
-                      type="button"
-                      onClick={() => handleToggle(item.id)}
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-slate-300 focus:outline-none focus:ring-2 focus:ring-ring"
-                      aria-label={item.done ? "Mark not done" : "Mark done"}
-                    >
-                      {item.done ? (
-                        <motion.span
-                          initial={reduced ? false : { scale: 0 }}
-                          animate={{ scale: 1 }}
-                          transition={{ type: "spring", stiffness: 500, damping: 15 }}
-                        >
-                          <Check className="h-3.5 w-3.5 text-emerald-600" />
-                        </motion.span>
-                      ) : null}
-                    </button>
+                    {item.done ? (
+                      <motion.span
+                        initial={reduced ? false : { scale: 0 }}
+                        animate={{ scale: 1 }}
+                        transition={{ type: "spring", stiffness: 500, damping: 15 }}
+                      >
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      </motion.span>
+                    ) : null}
+                  </button>
 
-                    {editingId === item.id ? (
-                      <>
-                        <Input
-                          value={editText}
-                          onChange={(e) => setEditText(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") saveEdit(item.id);
-                            if (e.key === "Escape") setEditingId(null);
-                          }}
-                          className="h-7 flex-1 text-xs"
-                          autoFocus
-                        />
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => saveEdit(item.id)}>
-                          <Check className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingId(null)}>
-                          <X className="h-3.5 w-3.5" />
-                        </Button>
-                      </>
-                    ) : (
-                      <>
-                        <span className="w-[70px] shrink-0 text-[11px] font-medium text-yellow-700">
+                  {editingId === item.id ? (
+                    <>
+                      <Input
+                        value={editText}
+                        onChange={(e) => setEditText(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") saveEdit(item.id);
+                          if (e.key === "Escape") setEditingId(null);
+                        }}
+                        className="h-7 flex-1 bg-white/70 text-xs"
+                        autoFocus
+                      />
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => saveEdit(item.id)}>
+                        <Check className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingId(null)}>
+                        <X className="h-3.5 w-3.5" />
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      {item.time ? (
+                        <span className="w-[64px] shrink-0 text-[11px] font-medium text-yellow-700">
                           {formatPlanTime(item.time, settings.format)}
                         </span>
-                        <span
-                          className={cn(
-                            "min-w-0 flex-1 truncate text-sm",
-                            item.done && "line-through"
-                          )}
-                        >
-                          {item.title}
+                      ) : null}
+                      <span className={cn("min-w-0 flex-1 truncate text-sm", item.done && "line-through")}>
+                        {item.title}
+                      </span>
+                      {isNext ? (
+                        <span className="rounded-full bg-yellow-200 px-1.5 py-0.5 text-[9px] font-semibold text-yellow-800">
+                          Next
                         </span>
-                        {isNext ? (
-                          <span className="rounded-full bg-yellow-200 px-1.5 py-0.5 text-[9px] font-semibold text-yellow-800">
-                            Next
-                          </span>
-                        ) : null}
-                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => startEdit(item)} aria-label="Edit">
-                          <Pencil className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="h-7 w-7 text-rose-600" onClick={() => handleDelete(item.id)} aria-label="Delete">
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </>
-                    )}
-                  </motion.div>
-                );
-              })}
-            </AnimatePresence>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+                      ) : null}
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => startEdit(item)} aria-label="Edit">
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <ConfirmDelete
+                        action={deletePlanItemAction}
+                        id={item.id}
+                        title="Delete this task?"
+                        description="The task will be removed."
+                      />
+                    </>
+                  )}
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
+        </div>
+      )}
+    </motion.div>
   );
 }
