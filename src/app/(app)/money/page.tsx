@@ -58,6 +58,7 @@ import { StatCard } from "@/components/ui/stat-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MoneyFlow } from "@/components/money/MoneyFlow";
 import { QuickAddMoney } from "@/components/money/QuickAddMoney";
+import { MoneyHelpers } from "@/components/money/MoneyHelpers";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 
@@ -157,7 +158,8 @@ export default async function MoneyPage({
     goals,
     trendExpenses,
     trendIncomes,
-    categoryGroups
+    categoryGroups,
+    bills
   ] = await Promise.all([
     db.expense.findMany({
       where: { userId: user.id, date: { gte: monthStart, lte: monthEnd } },
@@ -193,6 +195,10 @@ export default async function MoneyPage({
       by: ["category"],
       where: { userId: user.id, date: { gte: monthStart, lte: monthEnd } },
       _sum: { amount: true }
+    }),
+    db.reminder.findMany({
+      where: { userId: user.id, type: "bill", completed: false },
+      orderBy: { remindAt: "asc" }
     })
   ]);
 
@@ -287,6 +293,23 @@ export default async function MoneyPage({
               date: t.date.toISOString(),
               accountId: t.accountId
             }))}
+          />
+          <MoneyHelpers
+            budgets={budgets.map((b) => ({ category: b.category, limit: b.amount }))}
+            spentByCategory={Object.fromEntries(spentByCategory)}
+            goals={goals.map((g) => ({
+              id: g.id,
+              name: g.name,
+              targetAmount: g.targetAmount,
+              savedAmount: g.currentAmount,
+              targetDate: g.targetDate
+            }))}
+            bills={bills.map((b) => ({ id: b.id, title: b.title, remindAt: b.remindAt }))}
+            totalIncome={totalIncome}
+            totalExpense={totalExpense}
+            categoryGroups={categoryGroups.map((c) => ({ category: c.category, sum: c._sum.amount ?? 0 }))}
+            currency={user.currency}
+            monthKey={selectedKey}
           />
         </div>
       ) : null}
