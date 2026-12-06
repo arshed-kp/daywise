@@ -70,9 +70,10 @@ interface CalendarClientProps {
   upcomingEvents: CalendarEvent[];
   initialReminders: CalendarReminder[];
   initialNotes: CalendarNote[];
+  alertDays?: string[];
 }
 
-export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvents, initialReminders, initialNotes }: CalendarClientProps) {
+export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvents, initialReminders, initialNotes, alertDays = [] }: CalendarClientProps) {
   const [monthStart, setMonthStart] = useState(initialMonthStart);
   const [events] = useState(initialEvents);
   const [upcoming] = useState(upcomingEvents);
@@ -258,6 +259,12 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
                         <span className="text-[9px] text-muted-foreground sm:hidden">
                           {dayEvents.length}
                         </span>
+                      ) : null}
+                      {alertDays.includes(format(day, "yyyy-MM-dd")) ? (
+                        <span
+                          className="h-1.5 w-1.5 rounded-full bg-rose-500"
+                          title="Has inbox alerts"
+                        />
                       ) : null}
                     </div>
                     <div className="mt-1 space-y-1 flex-1 min-h-0">

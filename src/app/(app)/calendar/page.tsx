@@ -3,6 +3,7 @@ import { endOfMonth, endOfWeek, format, startOfMonth, startOfWeek } from "date-f
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CalendarClient } from "@/components/calendar/CalendarClient";
+import { getInboxAlertDays } from "@/lib/inbox-feed";
 
 export const metadata: Metadata = {
   title: "Calendar"
@@ -66,6 +67,8 @@ export default async function CalendarPage({
     return n.noteDate >= gridStartKey && n.noteDate <= gridEndKey;
   });
 
+  const alertDays = await getInboxAlertDays(user.id);
+
   return (
     <CalendarClient
       initialMonthStart={monthStart}
@@ -73,6 +76,7 @@ export default async function CalendarPage({
       upcomingEvents={upcoming}
       initialReminders={reminders}
       initialNotes={notesInRange}
+      alertDays={alertDays}
     />
   );
 }

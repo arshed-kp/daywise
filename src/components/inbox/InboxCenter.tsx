@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { motion, useAnimationControls } from "framer-motion";
+import { toast } from "sonner";
 import {
   AlertTriangle,
   Bell,
@@ -23,8 +24,14 @@ import {
 } from "lucide-react";
 import { approveInboxItem, dismissInboxItem } from "@/actions/inbox";
 import { restoreInboxItem } from "@/actions/inbox-extra";
+import {
+  markAllOverdueDone,
+  moveOverdueToTomorrow,
+  setReminderForDocument,
+  moveYesterdayPlanToToday
+} from "@/actions/inbox-phase2";
 import { completeReminderAction } from "@/actions/reminders";
-import type { InboxFeedItem, InboxType } from "@/lib/inbox-feed";
+import type { InboxAction, InboxFeedItem, InboxType } from "@/lib/inbox-feed";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -37,6 +44,7 @@ import {
 import { cn } from "@/lib/utils";
 
 type Tab = "all" | "action" | "alerts" | "suggestions" | "done";
+type SnoozePreset = "1h" | "tomorrow" | "week";
 
 const typeMeta: Record<
   InboxType,
@@ -68,6 +76,18 @@ function greeting(name: string) {
 const SNOOZE_KEY = "daywise_inbox_snooze";
 const DONE_KEY = "daywise_inbox_done";
 
+function presetUntil(preset: SnoozePreset): number {
+  const now = new Date();
+  if (preset === "1h") return now.getTime() + 60 * 60 * 1000;
+  if (preset === "tomorrow") {
+    const t = new Date(now);
+    t.setDate(t.getDate() + 1);
+    t.setHours(9, 0, 0, 0);
+    return t.getTime();
+  }
+  return now.getTime() + 7 * 24 * 60 * 60 * 1000;
+}
+
 export function InboxCenter({
   items,
   name
@@ -80,7 +100,6 @@ export function InboxCenter({
   const [snoozed, setSnoozed] = useState<Record<string, number>>({});
   const [doneLocal, setDoneLocal] = useState<Set<string>>(new Set());
   const controls = useAnimationControls();
-  const dragStart = useRef(0);
 
   useEffect(() => {
     try {
@@ -148,45 +167,102 @@ export function InboxCenter({
     });
   }, [visible, tab, query]);
 
-  const runAction = async (item: InboxFeedItem) => {
-    const a = item.main.action;
+  const runAction = async (action: InboxAction, item?: InboxFeedItem) => {
     const fd = new FormData();
-    if (a.kind === "approve") {
-      fd.set("id", a.id);
-      await approveInboxItem(fd);
-    } else if (a.kind === "dismiss") {
-      fd.set("id", a.id);
-      await dismissInboxItem(fd);
-    } else if (a.kind === "restore") {
-      fd.set("id", a.id);
-      await restoreInboxItem(fd);
-    } else if (a.kind === "complete-reminder") {
+    if (item) fd.set("id", item.id.replace(/^(rem|task|doc|event|note|inbox)-/, ""));
+    switch (action.kind) {
+      case "approve":
+        fd.set("id", action.id);
+        await approveInboxItem(fd);
+        break;
+      case "dismiss":
+        fd.set("id", action.id);
+        await dismissInboxItem(fd);
+        break;
+      case "restore":
+        fd.set("id", action.id);
+        await restoreInboxItem(fd);
+        break;
+      case "complete-reminder":
+        fd.set("id", action.id);
+        await completeReminderAction(fd);
+        break;
+      case "overdue-done":
+        await markAllOverdueDone();
+        break;
+      case "overdue-tomorrow":
+        await moveOverdueToTomorrow();
+        break;
+      case "doc-reminder":
+        fd.set("id", action.id);
+        await setReminderForDocument(fd);
+        break;
+      case "plan-move-today":
+        await moveYesterdayPlanToToday();
+        break;
+      case "link":
+        window.location.href = action.href;
+        break;
+    }
+  };
+
+  const undoFor = async (item: InboxFeedItem) => {
+    const a = item.main.action;
+    if (a.kind === "complete-reminder") {
+      const fd = new FormData();
       fd.set("id", a.id);
       await completeReminderAction(fd);
-    } else if (a.kind === "link") {
-      window.location.href = a.href;
+    } else if (a.kind === "approve" || a.kind === "dismiss") {
+      const fd = new FormData();
+      fd.set("id", a.id);
+      await restoreInboxItem(fd);
     }
   };
 
   const markDone = (item: InboxFeedItem) => {
     const a = item.main.action;
-    if (a.kind === "approve" || a.kind === "restore" || a.kind === "complete-reminder" || a.kind === "dismiss") {
-      void runAction(item);
-    } else {
+    if (a.kind === "link") {
       persistDone(new Set([...doneLocal, item.id]));
+      toast("Marked done.", {
+        action: { label: "Undo", onClick: () => persistDone(new Set([...doneLocal].filter((x) => x !== item.id))) }
+      });
+      return;
     }
+    void runAction(a, item);
+    toast("Done.", { action: { label: "Undo", onClick: () => void undoFor(item) } });
   };
 
-  const snooze = (item: InboxFeedItem) => {
-    persistSnooze({ ...snoozed, [item.id]: Date.now() + 24 * 60 * 60 * 1000 });
+  const snooze = (item: InboxFeedItem, preset: SnoozePreset) => {
+    persistSnooze({ ...snoozed, [item.id]: presetUntil(preset) });
+    const label = preset === "1h" ? "for an hour" : preset === "tomorrow" ? "until tomorrow" : "for a week";
+    toast(`Snoozed ${label}.`, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          const next = { ...snoozed };
+          delete next[item.id];
+          persistSnooze(next);
+        }
+      }
+    });
+  };
+
+  const dismiss = (item: InboxFeedItem) => {
+    const a = item.main.action;
+    if (a.kind === "dismiss") {
+      void runAction(a, item);
+      toast("Dismissed.", { action: { label: "Undo", onClick: () => void undoFor(item) } });
+    } else {
+      persistDone(new Set([...doneLocal, item.id]));
+      toast("Dismissed.", {
+        action: { label: "Undo", onClick: () => persistDone(new Set([...doneLocal].filter((x) => x !== item.id))) }
+      });
+    }
   };
 
   const onDragEnd = (item: InboxFeedItem, info: { offset: { x: number } }) => {
-    if (info.offset.x > 120) {
-      markDone(item);
-    } else if (info.offset.x < -120) {
-      snooze(item);
-    }
+    if (info.offset.x > 120) markDone(item);
+    else if (info.offset.x < -120) snooze(item, "tomorrow");
     void controls.start({ x: 0 });
   };
 
@@ -199,11 +275,30 @@ export function InboxCenter({
     { key: "done", label: "Done" }
   ];
 
+  const renderButton = (label: string, action: InboxAction, item: InboxFeedItem, variant?: "default" | "outline") => (
+    <Button
+      key={label}
+      size="sm"
+      variant={variant}
+      onClick={() => {
+        if (action.kind === "link") window.location.href = action.href;
+        else if (action.kind === "overdue-done" || action.kind === "overdue-tomorrow" || action.kind === "plan-move-today") {
+          void runAction(action);
+          toast("Done.");
+        } else void runAction(action, item);
+      }}
+    >
+      {label}
+    </Button>
+  );
+
   const renderCard = (item: InboxFeedItem) => {
     const meta = typeMeta[item.type];
     const Icon = meta.icon;
     const a = item.main.action;
     const isForm = a.kind !== "link";
+    const mainLabel =
+      a.kind === "restore" ? "Restore" : a.kind === "complete-reminder" ? "Done" : a.kind === "doc-reminder" ? "Set reminder" : a.kind === "plan-move-today" ? "Move to today" : "Approve";
     return (
       <motion.div
         key={item.id}
@@ -212,9 +307,6 @@ export function InboxCenter({
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.2}
         animate={controls}
-        onDragStart={() => {
-          dragStart.current = Date.now();
-        }}
         onDragEnd={(_, info) => onDragEnd(item, info)}
         className="relative touch-pan-y"
       >
@@ -248,20 +340,16 @@ export function InboxCenter({
                   {item.source.label}
                 </Link>
               </div>
-              <div className="mt-3 flex items-center gap-2">
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 {isForm ? (
-                  <Button size="sm" onClick={() => void runAction(item)}>
+                  <Button size="sm" onClick={() => markDone(item)}>
                     {a.kind === "restore" ? (
                       <>
                         <RotateCcw className="h-3.5 w-3.5" /> Restore
                       </>
-                    ) : a.kind === "complete-reminder" ? (
-                      <>
-                        <Check className="h-3.5 w-3.5" /> Done
-                      </>
                     ) : (
                       <>
-                        <Check className="h-3.5 w-3.5" /> Approve
+                        <Check className="h-3.5 w-3.5" /> {mainLabel}
                       </>
                     )}
                   </Button>
@@ -270,6 +358,7 @@ export function InboxCenter({
                     <Link href={a.href}>{item.main.label}</Link>
                   </Button>
                 )}
+                {item.actions?.map((extra) => renderButton(extra.label, extra.action, item, "outline"))}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="More">
@@ -280,11 +369,17 @@ export function InboxCenter({
                     <DropdownMenuItem onClick={() => markDone(item)}>
                       <Check className="h-4 w-4" /> Mark done
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => snooze(item)}>
-                      <Clock className="h-4 w-4" /> Snooze for a day
+                    <DropdownMenuItem onClick={() => snooze(item, "1h")}>
+                      <Clock className="h-4 w-4" /> Snooze 1 hour
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => snooze(item, "tomorrow")}>
+                      <Clock className="h-4 w-4" /> Snooze until tomorrow
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => snooze(item, "week")}>
+                      <Clock className="h-4 w-4" /> Snooze a week
                     </DropdownMenuItem>
                     {a.kind === "dismiss" ? (
-                      <DropdownMenuItem onClick={() => void runAction(item)}>
+                      <DropdownMenuItem onClick={() => dismiss(item)}>
                         <X className="h-4 w-4" /> Dismiss
                       </DropdownMenuItem>
                     ) : null}
@@ -359,7 +454,7 @@ export function InboxCenter({
                 <Link href={focus.main.action.href}>Open</Link>
               </Button>
             ) : (
-              <Button className="shrink-0" onClick={() => void runAction(focus)}>
+              <Button className="shrink-0" onClick={() => markDone(focus)}>
                 {focus.main.label}
               </Button>
             )}
