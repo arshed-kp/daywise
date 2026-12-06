@@ -83,7 +83,10 @@ export const reminderSchema = z.object({
 export const noteSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(160),
   content: z.string().trim().min(1, "Note is required").max(20000),
-  pinned: z.coerce.boolean().default(false)
+  pinned: z.coerce.boolean().default(false),
+  noteDate: optionalText,
+  noteTime: optionalText,
+  type: z.enum(["general", "event", "meeting", "idea", "important"]).default("general")
 });
 
 export const expenseSchema = z.object({

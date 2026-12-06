@@ -12,9 +12,12 @@ import {
   X
 } from "lucide-react";
 import {
+  clearDonePlanItemsAction,
   createPlanItemAction,
   deletePlanItemAction,
   getPlanItemsAction,
+  movePlanItemToDateAction,
+  reorderPlanItemsAction,
   togglePlanItemAction,
   updatePlanItemAction
 } from "@/actions/plan";
@@ -89,11 +92,13 @@ function saveSettings(settings: PlanSettings) {
 export function TodaysPlan() {
   const [settings, setSettings] = useState<PlanSettings>(defaultSettings);
   const [items, setItems] = useState<PlanItem[]>([]);
+  const [yesterdayItems, setYesterdayItems] = useState<PlanItem[]>([]);
   const [text, setText] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [ready, setReady] = useState(false);
+  const [dragId, setDragId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const reduced = useReducedMotion();
 
@@ -113,6 +118,12 @@ export function TodaysPlan() {
     let active = true;
     getPlanItemsAction(selectedDate).then((data) => {
       if (active) setItems(data as PlanItem[]);
+    });
+    const base = new Date();
+    const y = new Date(base.getTime() - 24 * 60 * 60 * 1000);
+    const yesterday = toISTDateInputValue(y);
+    getPlanItemsAction(yesterday).then((data) => {
+      if (active) setYesterdayItems((data as PlanItem[]).filter((i) => !i.done));
     });
     return () => {
       active = false;
@@ -171,6 +182,44 @@ export function TodaysPlan() {
     const formData = new FormData();
     formData.set("id", id);
     await deletePlanItemAction(formData);
+  };
+
+  const handleDrop = async (targetId: string) => {
+    if (!dragId || dragId === targetId) {
+      setDragId(null);
+      return;
+    }
+    const ordered = [...sorted];
+    const fromIdx = ordered.findIndex((i) => i.id === dragId);
+    const toIdx = ordered.findIndex((i) => i.id === targetId);
+    if (fromIdx < 0 || toIdx < 0) {
+      setDragId(null);
+      return;
+    }
+    const [moved] = ordered.splice(fromIdx, 1);
+    ordered.splice(toIdx, 0, moved);
+    setItems(ordered);
+    setDragId(null);
+    const formData = new FormData();
+    formData.set("order", JSON.stringify(ordered.map((i) => i.id)));
+    await reorderPlanItemsAction(formData);
+  };
+
+  const handleClearDone = async () => {
+    const formData = new FormData();
+    formData.set("date", selectedDate);
+    await clearDonePlanItemsAction(formData);
+    setItems((prev) => prev.filter((i) => !i.done));
+  };
+
+  const handleMoveToToday = async (id: string) => {
+    const formData = new FormData();
+    formData.set("id", id);
+    formData.set("date", selectedDate);
+    await movePlanItemToDateAction(formData);
+    setYesterdayItems((prev) => prev.filter((i) => i.id !== id));
+    const data = await getPlanItemsAction(selectedDate);
+    setItems(data as PlanItem[]);
   };
 
   const startEdit = (item: PlanItem) => {
@@ -239,6 +288,20 @@ export function TodaysPlan() {
           </Button>
         </div>
 
+        {sorted.length > 0 ? (
+          <div className="space-y-1">
+            <p className="text-[11px] font-medium text-muted-foreground">
+              {sorted.filter((i) => i.done).length} of {sorted.length} done
+            </p>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className="h-full rounded-full bg-yellow-400 transition-all"
+                style={{ width: `${(sorted.filter((i) => i.done).length / sorted.length) * 100}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
+
         <AnimatePresence initial={false}>
           {showSettings ? (
             <motion.div
@@ -299,6 +362,33 @@ export function TodaysPlan() {
           ) : null}
         </AnimatePresence>
 
+        {yesterdayItems.length > 0 ? (
+          <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/50 p-2.5">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-amber-700">
+              From yesterday
+            </p>
+            {yesterdayItems.map((item) => (
+              <div key={item.id} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-xs text-slate-600">{item.title}</span>
+                <Button size="sm" variant="outline" className="h-6 px-2 text-[10px]" onClick={() => handleMoveToToday(item.id)}>
+                  Move to today
+                </Button>
+                <Button size="sm" variant="ghost" className="h-6 px-2 text-[10px] text-rose-600" onClick={() => handleDelete(item.id)}>
+                  Remove
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        {sorted.some((i) => i.done) ? (
+          <div className="flex justify-end">
+            <Button size="sm" variant="ghost" className="h-7 text-[11px]" onClick={handleClearDone}>
+              Clear done
+            </Button>
+          </div>
+        ) : null}
+
         {visible.length === 0 ? (
           <p className="py-4 text-center text-xs text-muted-foreground">
             Nothing planned. Add an item above.
@@ -312,6 +402,10 @@ export function TodaysPlan() {
                   <motion.div
                     key={item.id}
                     layout
+                    draggable
+                    onDragStart={() => setDragId(item.id)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={() => handleDrop(item.id)}
                     initial={reduced ? { opacity: 0 } : { opacity: 0, x: -12 }}
                     animate={reduced ? { opacity: 1 } : { opacity: 1, x: 0 }}
                     exit={reduced ? { opacity: 0 } : { opacity: 0, x: 12 }}

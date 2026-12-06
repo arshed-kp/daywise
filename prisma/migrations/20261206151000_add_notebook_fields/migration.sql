@@ -1,0 +1,7 @@
+-- AlterTable
+ALTER TABLE "Note" ADD COLUMN "noteDate" TEXT;
+ALTER TABLE "Note" ADD COLUMN "noteTime" TEXT;
+ALTER TABLE "Note" ADD COLUMN "type" TEXT NOT NULL DEFAULT 'general';
+
+-- AlterTable
+ALTER TABLE "PlanItem" ADD COLUMN "sortOrder" INTEGER NOT NULL DEFAULT 0;

@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { addMonths, endOfMonth, endOfWeek, format, isSameMonth, isToday, startOfMonth, startOfWeek } from "date-fns";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Plus, Star, X, BellRing, Pencil } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Plus, Star, X, BellRing, Pencil, StickyNote } from "lucide-react";
 import { createEventAction, deleteEventAction, updateEventAction } from "@/actions/events";
 import { updateReminderAction } from "@/actions/reminders";
+import { updateNoteAction } from "@/actions/notes";
 import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -53,18 +54,31 @@ interface CalendarReminder {
   notes: string | null;
 }
 
+interface CalendarNote {
+  id: string;
+  title: string;
+  content: string;
+  pinned: boolean;
+  noteDate: string | null;
+  noteTime: string | null;
+  type: string;
+}
+
 interface CalendarClientProps {
   initialMonthStart: Date;
   initialEvents: CalendarEvent[];
   upcomingEvents: CalendarEvent[];
   initialReminders: CalendarReminder[];
+  initialNotes: CalendarNote[];
 }
 
-export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvents, initialReminders }: CalendarClientProps) {
+export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvents, initialReminders, initialNotes }: CalendarClientProps) {
   const [monthStart, setMonthStart] = useState(initialMonthStart);
   const [events] = useState(initialEvents);
   const [upcoming] = useState(upcomingEvents);
   const [reminders] = useState(initialReminders);
+  const [notes] = useState(initialNotes);
+  const [editingNote, setEditingNote] = useState<CalendarNote | null>(null);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [detailDate, setDetailDate] = useState<Date | null>(null);
@@ -124,11 +138,20 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
     remindersByDay.set(key, list);
   }
 
+  const notesByDay = new Map<string, CalendarNote[]>();
+  for (const note of notes) {
+    if (!note.noteDate) continue;
+    const list = notesByDay.get(note.noteDate) ?? [];
+    list.push(note);
+    notesByDay.set(note.noteDate, list);
+  }
+
   const handleDayClick = (day: Date) => {
     const key = format(day, "yyyy-MM-dd");
     const dayEvents = eventsByDay.get(key) ?? [];
     const dayReminders = remindersByDay.get(key) ?? [];
-    if (dayEvents.length > 0 || dayReminders.length > 0) {
+    const dayNotes = notesByDay.get(key) ?? [];
+    if (dayEvents.length > 0 || dayReminders.length > 0 || dayNotes.length > 0) {
       setDetailDate(day);
       setEditingEvent(null);
       setStarMenuId(null);
@@ -284,6 +307,21 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
                               +{dayReminders.length - 2} more
                             </span>
                           )}
+                        </div>
+                      )}
+
+                      {(notesByDay.get(format(day, "yyyy-MM-dd")) ?? []).length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {(notesByDay.get(format(day, "yyyy-MM-dd")) ?? []).slice(0, 2).map((note) => (
+                            <span
+                              key={note.id}
+                              className="inline-flex items-center gap-1 rounded-full bg-yellow-100 px-1.5 py-0.5 text-[9px] font-medium text-yellow-700"
+                              title={note.title}
+                            >
+                              <StickyNote className="h-2.5 w-2.5" />
+                              {note.title.length > 12 ? note.title.slice(0, 12) + "…" : note.title}
+                            </span>
+                          ))}
                         </div>
                       )}
                     </div>
@@ -623,6 +661,23 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
                       </div>
                     ) : null}
 
+                    {(notesByDay.get(detailDate ? format(detailDate, "yyyy-MM-dd") : "") ?? []).length > 0 ? (
+                      <div className="space-y-1.5">
+                        {(notesByDay.get(detailDate ? format(detailDate, "yyyy-MM-dd") : "") ?? []).map((note) => (
+                          <button
+                            key={note.id}
+                            type="button"
+                            onClick={() => setEditingNote(note)}
+                            className="flex w-full items-center gap-2 rounded-lg bg-yellow-50 px-2.5 py-1.5 text-left text-xs text-yellow-700 transition-colors hover:opacity-80"
+                          >
+                            <StickyNote className="h-3.5 w-3.5" />
+                            <span className="min-w-0 flex-1 truncate">{note.title}</span>
+                            {note.noteTime ? <span className="text-[10px] opacity-80">{note.noteTime}</span> : null}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+
                     <p className="text-center text-[10px] text-muted-foreground">
                       Double-click an event to star it.
                     </p>
@@ -691,6 +746,45 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
                   defaultValue={editingReminder.notes ?? ""}
                   className="min-h-[70px]"
                 />
+              </div>
+            </ActionForm>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!editingNote} onOpenChange={(open) => { if (!open) setEditingNote(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit note</DialogTitle>
+          </DialogHeader>
+          {editingNote ? (
+            <ActionForm
+              action={updateNoteAction}
+              submitLabel="Save changes"
+              pendingLabel="Saving..."
+              footerClassName="justify-start"
+              onSuccess={() => setEditingNote(null)}
+            >
+              <input type="hidden" name="id" value={editingNote.id} />
+              <input type="hidden" name="type" value={editingNote.type} />
+              <input type="hidden" name="pinned" value={editingNote.pinned ? "on" : ""} />
+              <div className="space-y-2">
+                <Label htmlFor="cal-note-title">Title</Label>
+                <Input id="cal-note-title" name="title" defaultValue={editingNote.title} required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="cal-note-content">Note</Label>
+                <Textarea id="cal-note-content" name="content" defaultValue={editingNote.content} className="min-h-[120px]" required />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="cal-note-date">Date</Label>
+                  <Input id="cal-note-date" name="noteDate" type="date" defaultValue={editingNote.noteDate ?? ""} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="cal-note-time">Time</Label>
+                  <Input id="cal-note-time" name="noteTime" type="time" defaultValue={editingNote.noteTime ?? ""} />
+                </div>
               </div>
             </ActionForm>
           ) : null}

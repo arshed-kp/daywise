@@ -6,6 +6,15 @@ import { requireApiUser } from "@/lib/auth";
 import { noteSchema } from "@/lib/validators";
 import type { ActionResult } from "@/lib/types";
 
+export async function getNotesAction() {
+  const user = await requireApiUser();
+  if (!user) return [];
+  return db.note.findMany({
+    where: { userId: user.id },
+    orderBy: [{ pinned: "desc" }, { updatedAt: "desc" }]
+  });
+}
+
 export async function createNoteAction(formData: FormData): Promise<ActionResult> {
   const user = await requireApiUser();
   if (!user) return { ok: false, message: "Please sign in again." };
@@ -13,7 +22,10 @@ export async function createNoteAction(formData: FormData): Promise<ActionResult
   const parsed = noteSchema.safeParse({
     title: formData.get("title"),
     content: formData.get("content"),
-    pinned: formData.get("pinned") === "on"
+    pinned: formData.get("pinned") === "on",
+    noteDate: formData.get("noteDate") || undefined,
+    noteTime: formData.get("noteTime") || undefined,
+    type: formData.get("type") || "general"
   });
 
   if (!parsed.success) {
@@ -26,6 +38,7 @@ export async function createNoteAction(formData: FormData): Promise<ActionResult
 
   await db.note.create({ data: { userId: user.id, ...parsed.data } });
   revalidatePath("/notes");
+  revalidatePath("/calendar");
   return { ok: true, message: "Note saved." };
 }
 
@@ -38,7 +51,10 @@ export async function updateNoteAction(formData: FormData): Promise<ActionResult
   const parsed = noteSchema.safeParse({
     title: formData.get("title"),
     content: formData.get("content"),
-    pinned: formData.get("pinned") === "on"
+    pinned: formData.get("pinned") === "on",
+    noteDate: formData.get("noteDate") || undefined,
+    noteTime: formData.get("noteTime") || undefined,
+    type: formData.get("type") || "general"
   });
 
   if (!parsed.success) {
@@ -56,6 +72,7 @@ export async function updateNoteAction(formData: FormData): Promise<ActionResult
   if (result.count === 0) return { ok: false, message: "Note not found." };
 
   revalidatePath("/notes");
+  revalidatePath("/calendar");
   return { ok: true, message: "Note updated." };
 }
 
@@ -83,4 +100,5 @@ export async function deleteNoteAction(formData: FormData) {
 
   await db.note.deleteMany({ where: { id, userId: user.id } });
   revalidatePath("/notes");
+  revalidatePath("/calendar");
 }

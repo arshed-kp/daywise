@@ -49,13 +49,16 @@ export async function createPlanItemAction(formData: FormData): Promise<ActionRe
     }
   });
 
+  const count = await db.planItem.count({ where: { userId: user.id, date } });
+
   await db.planItem.create({
     data: {
       userId: user.id,
       date,
       time: parsed.time,
       title: parsed.title,
-      inboxId: inbox.id
+      inboxId: inbox.id,
+      sortOrder: count
     }
   });
 
@@ -132,5 +135,43 @@ export async function deletePlanItemAction(formData: FormData) {
   }
   await db.planItem.deleteMany({ where: { id: item.id, userId: user.id } });
 
+  revalidatePlan();
+}
+
+export async function reorderPlanItemsAction(formData: FormData) {
+  const user = await requireApiUser();
+  if (!user) return;
+  const raw = String(formData.get("order") || "");
+  if (!raw) return;
+  let ids: string[] = [];
+  try {
+    ids = JSON.parse(raw);
+  } catch {
+    return;
+  }
+  for (let i = 0; i < ids.length; i++) {
+    await db.planItem.updateMany({
+      where: { id: ids[i], userId: user.id },
+      data: { sortOrder: i }
+    });
+  }
+  revalidatePlan();
+}
+
+export async function clearDonePlanItemsAction(formData: FormData) {
+  const user = await requireApiUser();
+  if (!user) return;
+  const date = String(formData.get("date") || "");
+  await db.planItem.deleteMany({ where: { userId: user.id, date, done: true } });
+  revalidatePlan();
+}
+
+export async function movePlanItemToDateAction(formData: FormData) {
+  const user = await requireApiUser();
+  if (!user) return;
+  const id = String(formData.get("id") || "");
+  const date = String(formData.get("date") || "");
+  if (!id || !date) return;
+  await db.planItem.updateMany({ where: { id, userId: user.id }, data: { date } });
   revalidatePlan();
 }
