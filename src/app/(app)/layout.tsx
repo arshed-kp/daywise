@@ -1,6 +1,6 @@
 import { AppShell } from "@/components/layout/app-shell";
 import { requireUser } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { countInboxNeedsAction } from "@/lib/inbox-feed";
 
 export default async function ApplicationLayout({
   children
@@ -8,9 +8,7 @@ export default async function ApplicationLayout({
   children: React.ReactNode;
 }) {
   const user = await requireUser();
-  const pendingInbox = await db.inboxItem.count({
-    where: { userId: user.id, status: "pending" }
-  });
+  const pendingInbox = await countInboxNeedsAction(user.id);
 
   return (
     <AppShell
