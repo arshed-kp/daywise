@@ -56,6 +56,9 @@ import {
 } from "@/components/ui/select";
 import { StatCard } from "@/components/ui/stat-card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MoneyFlow } from "@/components/money/MoneyFlow";
+import { QuickAddMoney } from "@/components/money/QuickAddMoney";
+import { MoneyHelpers } from "@/components/money/MoneyHelpers";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 
@@ -121,12 +124,13 @@ type TransactionRow = {
   category: string;
   date: Date;
   accountName?: string | null;
+  accountId?: string | null;
 };
 
 export default async function MoneyPage({
   searchParams
 }: {
-  searchParams: Promise<{ month?: string }>;
+  searchParams: Promise<{ month?: string; view?: string }>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
@@ -154,7 +158,8 @@ export default async function MoneyPage({
     goals,
     trendExpenses,
     trendIncomes,
-    categoryGroups
+    categoryGroups,
+    bills
   ] = await Promise.all([
     db.expense.findMany({
       where: { userId: user.id, date: { gte: monthStart, lte: monthEnd } },
@@ -190,6 +195,10 @@ export default async function MoneyPage({
       by: ["category"],
       where: { userId: user.id, date: { gte: monthStart, lte: monthEnd } },
       _sum: { amount: true }
+    }),
+    db.reminder.findMany({
+      where: { userId: user.id, type: "bill", completed: false },
+      orderBy: { remindAt: "asc" }
     })
   ]);
 
@@ -228,7 +237,8 @@ export default async function MoneyPage({
       amount: expense.amount,
       category: expense.category,
       date: expense.date,
-      accountName: expense.account?.name
+      accountName: expense.account?.name,
+      accountId: expense.accountId
     })),
     ...incomes.map((income) => ({
       id: income.id,
@@ -237,16 +247,72 @@ export default async function MoneyPage({
       amount: income.amount,
       category: income.category,
       date: income.date,
-      accountName: income.account?.name
+      accountName: income.account?.name,
+      accountId: income.accountId
     }))
   ].sort((a, b) => b.date.getTime() - a.date.getTime());
 
   const prevMonth = format(addMonths(selectedMonth, -1), "yyyy-MM");
   const nextMonth = format(addMonths(selectedMonth, 1), "yyyy-MM");
   const todayDate = toDateInputValue(new Date());
+  const lastMonthKey = format(addMonths(selectedMonth, -1), "yyyy-MM");
+  const lastMonthExpense = trendExpenses
+    .filter((item) => format(item.date, "yyyy-MM") === lastMonthKey)
+    .reduce((sum, item) => sum + item.amount, 0);
+  const newMoney = process.env.NEW_MONEY === "true";
+  const showNew = newMoney && params.view !== "classic";
 
   return (
     <div className="page-shell">
+      {showNew ? (
+        <div className="mb-5 space-y-3">
+          <div className="flex justify-end">
+            <Link
+              href="/money?view=classic"
+              className="text-xs font-medium text-muted-foreground underline-offset-2 hover:underline"
+            >
+              Classic view
+            </Link>
+          </div>
+          <MoneyFlow
+            totalIncome={totalIncome}
+            totalExpense={totalExpense}
+            lastMonthExpense={lastMonthExpense}
+            categoryGroups={categoryGroups.map((c) => ({ category: c.category, sum: c._sum.amount ?? 0 }))}
+            currency={user.currency}
+          />
+          <QuickAddMoney
+            accounts={accounts.map((a) => ({ id: a.id, name: a.name }))}
+            currency={user.currency}
+            recent={transactions.slice(0, 12).map((t) => ({
+              id: t.id,
+              kind: t.kind,
+              title: t.title,
+              amount: t.amount,
+              category: t.category,
+              date: t.date.toISOString(),
+              accountId: t.accountId
+            }))}
+          />
+          <MoneyHelpers
+            budgets={budgets.map((b) => ({ category: b.category, limit: b.amount }))}
+            spentByCategory={Object.fromEntries(spentByCategory)}
+            goals={goals.map((g) => ({
+              id: g.id,
+              name: g.name,
+              targetAmount: g.targetAmount,
+              savedAmount: g.currentAmount,
+              targetDate: g.targetDate
+            }))}
+            bills={bills.map((b) => ({ id: b.id, title: b.title, remindAt: b.remindAt }))}
+            totalIncome={totalIncome}
+            totalExpense={totalExpense}
+            categoryGroups={categoryGroups.map((c) => ({ category: c.category, sum: c._sum.amount ?? 0 }))}
+            currency={user.currency}
+            monthKey={selectedKey}
+          />
+        </div>
+      ) : null}
       <PageHeader
         title="Money"
         description="A clear record of what comes in, what goes out and what you are building."

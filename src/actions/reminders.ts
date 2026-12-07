@@ -15,7 +15,11 @@ export async function createReminderAction(formData: FormData): Promise<ActionRe
     title: formData.get("title"),
     notes: formData.get("notes"),
     remindAt: formData.get("remindAt"),
-    repeat: formData.get("repeat") || "none"
+    repeat: formData.get("repeat") || "none",
+    type: formData.get("type") || "other",
+    remindBefore: formData.get("remindBefore") || "on-the-day",
+    emailReminder: formData.get("emailReminder") === "on",
+    snoozedUntil: formData.get("snoozedUntil") || undefined
   });
 
   if (!parsed.success) {
@@ -31,6 +35,89 @@ export async function createReminderAction(formData: FormData): Promise<ActionRe
   revalidatePath("/dashboard");
   revalidatePath("/calendar");
   return { ok: true, message: "Reminder added." };
+}
+
+export async function updateReminderAction(formData: FormData): Promise<ActionResult> {
+  const user = await requireApiUser();
+  if (!user) return { ok: false, message: "Please sign in again." };
+
+  const id = String(formData.get("id") || "");
+  if (!id) return { ok: false, message: "Missing reminder." };
+
+  const parsed = reminderSchema.safeParse({
+    title: formData.get("title"),
+    notes: formData.get("notes"),
+    remindAt: formData.get("remindAt"),
+    repeat: formData.get("repeat") || "none",
+    type: formData.get("type") || "other",
+    remindBefore: formData.get("remindBefore") || "on-the-day",
+    emailReminder: formData.get("emailReminder") === "on",
+    snoozedUntil: formData.get("snoozedUntil") || undefined
+  });
+
+  if (!parsed.success) {
+    return {
+      ok: false,
+      message: "Check the reminder fields.",
+      fieldErrors: parsed.error.flatten().fieldErrors
+    };
+  }
+
+  const existing = await db.reminder.findFirst({ where: { id, userId: user.id } });
+  if (!existing) return { ok: false, message: "Reminder not found." };
+
+  await db.reminder.update({
+    where: { id: existing.id },
+    data: {
+      title: parsed.data.title,
+      notes: parsed.data.notes,
+      remindAt: parsed.data.remindAt,
+      repeat: parsed.data.repeat,
+      type: parsed.data.type,
+      remindBefore: parsed.data.remindBefore,
+      emailReminder: parsed.data.emailReminder,
+      snoozedUntil: parsed.data.snoozedUntil ?? null,
+      completed: false,
+      completedAt: null
+    }
+  });
+
+  revalidatePath("/reminders");
+  revalidatePath("/dashboard");
+  revalidatePath("/calendar");
+  return { ok: true, message: "Reminder updated." };
+}
+
+export async function snoozeReminderAction(formData: FormData): Promise<ActionResult> {
+  const user = await requireApiUser();
+  if (!user) return { ok: false, message: "Please sign in again." };
+
+  const id = String(formData.get("id") || "");
+  const minutes = Number(formData.get("minutes") || "60");
+  if (!id) return { ok: false, message: "Missing reminder." };
+
+  const existing = await db.reminder.findFirst({ where: { id, userId: user.id } });
+  if (!existing) return { ok: false, message: "Reminder not found." };
+
+  const snoozedUntil = new Date(Date.now() + minutes * 60 * 1000);
+  await db.reminder.update({
+    where: { id: existing.id },
+    data: { snoozedUntil, completed: false, completedAt: null }
+  });
+
+  revalidatePath("/reminders");
+  revalidatePath("/dashboard");
+  revalidatePath("/calendar");
+  return { ok: true, message: "Snoozed." };
+}
+
+export async function clearCompletedRemindersAction() {
+  const user = await requireApiUser();
+  if (!user) return;
+  await db.reminder.deleteMany({ where: { userId: user.id, completed: true } });
+  revalidatePath("/reminders");
+  revalidatePath("/dashboard");
+  revalidatePath("/calendar");
 }
 
 export async function completeReminderAction(formData: FormData) {

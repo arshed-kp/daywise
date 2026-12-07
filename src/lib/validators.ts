@@ -59,12 +59,16 @@ export const eventSchema = z
     title: z.string().trim().min(1, "Title is required").max(160),
     description: optionalText,
     location: optionalText,
-    start: requiredDate,
+    start: optionalDate,
     end: optionalDate,
     allDay: z.coerce.boolean().default(false),
     color: z.enum(["blue", "navy", "green", "amber", "rose"]).default("blue")
   })
-  .refine((data) => !data.end || data.end >= data.start, {
+  .refine((data) => data.start || data.end, {
+    message: "Start date/time is required",
+    path: ["start"]
+  })
+  .refine((data) => !data.end || !data.start || data.end >= data.start, {
     message: "End time must be after start time",
     path: ["end"]
   });
@@ -73,13 +77,20 @@ export const reminderSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(160),
   notes: optionalText,
   remindAt: requiredDate,
-  repeat: z.enum(["none", "daily", "weekly", "monthly", "yearly"]).default("none")
+  repeat: z.enum(["none", "daily", "weekly", "monthly", "yearly"]).default("none"),
+  type: z.enum(["meeting", "doctor", "document", "bill", "event", "other"]).default("other"),
+  remindBefore: z.enum(["on-the-day", "1-day", "3-days", "1-week"]).default("on-the-day"),
+  emailReminder: z.coerce.boolean().default(false),
+  snoozedUntil: optionalDate
 });
 
 export const noteSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(160),
   content: z.string().trim().min(1, "Note is required").max(20000),
-  pinned: z.coerce.boolean().default(false)
+  pinned: z.coerce.boolean().default(false),
+  noteDate: optionalText,
+  noteTime: optionalText,
+  type: z.enum(["general", "event", "meeting", "idea", "important"]).default("general")
 });
 
 export const expenseSchema = z.object({

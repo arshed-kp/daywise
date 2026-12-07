@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -47,17 +47,23 @@ const tabs = [
 
 export function UniversalAddDialog({
   open,
-  onOpenChange
+  onOpenChange,
+  initialKind
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  initialKind?: string;
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
-  const [kind, setKind] = useState("task");
+  const [kind, setKind] = useState(initialKind ?? "task");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const today = toDateInputValue(new Date());
+
+  useEffect(() => {
+    if (open && initialKind) setKind(initialKind);
+  }, [open, initialKind]);
 
   function handleOpenChange(nextOpen: boolean) {
     onOpenChange(nextOpen);

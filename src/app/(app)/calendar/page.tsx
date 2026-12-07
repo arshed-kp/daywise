@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { endOfMonth, endOfWeek, startOfMonth, startOfWeek } from "date-fns";
+import { endOfMonth, endOfWeek, format, startOfMonth, startOfWeek } from "date-fns";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CalendarClient } from "@/components/calendar/CalendarClient";
+import { getInboxAlertDays } from "@/lib/inbox-feed";
 
 export const metadata: Metadata = {
   title: "Calendar"
@@ -30,7 +31,7 @@ export default async function CalendarPage({
   const gridStart = startOfWeek(monthStart, { weekStartsOn: 1 });
   const gridEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
 
-  const [events, upcoming, reminders] = await Promise.all([
+  const [events, upcoming, reminders, notes] = await Promise.all([
     db.event.findMany({
       where: {
         userId: user.id,
@@ -49,8 +50,24 @@ export default async function CalendarPage({
         remindAt: { gte: gridStart, lte: gridEnd }
       },
       orderBy: { remindAt: "asc" }
+    }),
+    db.note.findMany({
+      where: {
+        userId: user.id,
+        noteDate: { not: null }
+      },
+      orderBy: { noteDate: "asc" }
     })
   ]);
+
+  const gridStartKey = format(gridStart, "yyyy-MM-dd");
+  const gridEndKey = format(gridEnd, "yyyy-MM-dd");
+  const notesInRange = notes.filter((n) => {
+    if (!n.noteDate) return false;
+    return n.noteDate >= gridStartKey && n.noteDate <= gridEndKey;
+  });
+
+  const alertDays = await getInboxAlertDays(user.id);
 
   return (
     <CalendarClient
@@ -58,6 +75,8 @@ export default async function CalendarPage({
       initialEvents={events}
       upcomingEvents={upcoming}
       initialReminders={reminders}
+      initialNotes={notesInRange}
+      alertDays={alertDays}
     />
   );
 }

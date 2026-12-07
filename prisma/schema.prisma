@@ -35,6 +35,8 @@ model User {
   ownedSpaces       FamilySpace[]  @relation("FamilyOwner")
   familyMemberships FamilyMember[]
   familyShares      FamilyShare[]
+  planItems         PlanItem[]
+  notificationSettings NotificationSettings?
 }
 
 model Task {
@@ -55,6 +57,7 @@ model Task {
 
   @@index([userId, dueDate])
   @@index([userId, completed])
+  @@index([userId, dueDate, completed])
 }
 
 model Event {
@@ -82,6 +85,10 @@ model Reminder {
   notes       String?
   remindAt    DateTime
   repeat      String   @default("none")
+  type        String   @default("other")
+  remindBefore String  @default("on-the-day")
+  emailReminder Boolean @default(false)
+  snoozedUntil DateTime?
   completed   Boolean  @default(false)
   completedAt DateTime?
   source      String   @default("manual")
@@ -92,6 +99,7 @@ model Reminder {
 
   @@index([userId, remindAt])
   @@index([userId, completed])
+  @@index([userId, remindAt, completed])
 }
 
 model Note {
@@ -100,12 +108,16 @@ model Note {
   title     String
   content   String
   pinned    Boolean  @default(false)
+  noteDate  String?
+  noteTime  String?
+  type      String   @default("general")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, pinned])
+  @@index([userId, noteDate])
 }
 
 model Document {
@@ -328,19 +340,44 @@ model FamilyShare {
 }
 
 model InboxItem {
-  id        String   @id @default(cuid())
-  userId    String
-  kind      String
-  title     String
-  detail    String?
-  payload   String?
-  status    String   @default("pending")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String   @id @default(cuid())
+  userId       String
+  kind         String
+  title        String
+  detail       String?
+  payload      String?
+  type         String   @default("info")
+  priority     String   @default("normal")
+  sourceType   String?
+  sourceId     String?
+  snoozedUntil DateTime?
+  read         Boolean  @default(false)
+  status       String   @default("pending")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, status])
+}
+
+model NotificationSettings {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  alerts         Boolean  @default(true)
+  documentExpiry Boolean  @default(true)
+  dailySummary   Boolean  @default(true)
+  suggestions    Boolean  @default(true)
+  weeklyReview   Boolean  @default(true)
+  quietStart     String   @default("22:00")
+  quietEnd       String   @default("07:00")
+  summaryTime    String   @default("08:00")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Activity {
@@ -359,4 +396,21 @@ model Activity {
 
   @@index([userId, startedAt])
   @@index([userId, category])
+}
+
+model PlanItem {
+  id        String   @id @default(cuid())
+  userId    String
+  date      String
+  time      String
+  title     String
+  done      Boolean  @default(false)
+  inboxId   String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, date])
 }

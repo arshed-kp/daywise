@@ -1,21 +1,25 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { addMonths, endOfMonth, endOfWeek, format, isSameMonth, isToday, startOfMonth, startOfWeek } from "date-fns";
-import { CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Plus, X, BellRing } from "lucide-react";
-import { createEventAction, deleteEventAction } from "@/actions/events";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock3, MapPin, Plus, Star, X, BellRing, Pencil, StickyNote } from "lucide-react";
+import { createEventAction, deleteEventAction, updateEventAction } from "@/actions/events";
+import { updateReminderAction } from "@/actions/reminders";
+import { updateNoteAction } from "@/actions/notes";
 import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ConfirmDelete } from "@/components/ui/confirm-delete";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { toDateTimeLocalValue } from "@/lib/dates";
+import { formatTime, toDateTimeLocalValue } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { AnimatePresence, motion } from "framer-motion";
 
 const weekDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -43,9 +47,22 @@ interface CalendarReminder {
   title: string;
   remindAt: Date;
   repeat: string;
+  type: string;
+  remindBefore: string;
+  emailReminder: boolean;
   completed: boolean;
   completedAt: Date | null;
   notes: string | null;
+}
+
+interface CalendarNote {
+  id: string;
+  title: string;
+  content: string;
+  pinned: boolean;
+  noteDate: string | null;
+  noteTime: string | null;
+  type: string;
 }
 
 interface CalendarClientProps {
@@ -53,15 +70,51 @@ interface CalendarClientProps {
   initialEvents: CalendarEvent[];
   upcomingEvents: CalendarEvent[];
   initialReminders: CalendarReminder[];
+  initialNotes: CalendarNote[];
+  alertDays?: string[];
 }
 
-export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvents, initialReminders }: CalendarClientProps) {
+export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvents, initialReminders, initialNotes, alertDays = [] }: CalendarClientProps) {
   const [monthStart, setMonthStart] = useState(initialMonthStart);
   const [events] = useState(initialEvents);
   const [upcoming] = useState(upcomingEvents);
   const [reminders] = useState(initialReminders);
+  const [notes] = useState(initialNotes);
+  const [editingNote, setEditingNote] = useState<CalendarNote | null>(null);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [showForm, setShowForm] = useState(false);
+  const [detailDate, setDetailDate] = useState<Date | null>(null);
+  const [editingEvent, setEditingEvent] = useState<CalendarEvent | null>(null);
+  const [editingReminder, setEditingReminder] = useState<CalendarReminder | null>(null);
+  const [starMenuId, setStarMenuId] = useState<string | null>(null);
+  const [starredIds, setStarredIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("daywise_starred_events");
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setStarredIds(new Set(parsed));
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const toggleStar = (id: string) => {
+    setStarredIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      try {
+        localStorage.setItem("daywise_starred_events", JSON.stringify(Array.from(next)));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    setStarMenuId(null);
+  };
 
   const monthEnd = endOfMonth(monthStart);
   const gridStart = startOfWeek(monthStart, { weekStartsOn: 1 });
@@ -87,14 +140,27 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
     remindersByDay.set(key, list);
   }
 
+  const notesByDay = new Map<string, CalendarNote[]>();
+  for (const note of notes) {
+    if (!note.noteDate) continue;
+    const list = notesByDay.get(note.noteDate) ?? [];
+    list.push(note);
+    notesByDay.set(note.noteDate, list);
+  }
+
   const handleDayClick = (day: Date) => {
+    const key = format(day, "yyyy-MM-dd");
+    const dayEvents = eventsByDay.get(key) ?? [];
+    const dayReminders = remindersByDay.get(key) ?? [];
+    const dayNotes = notesByDay.get(key) ?? [];
+    if (dayEvents.length > 0 || dayReminders.length > 0 || dayNotes.length > 0) {
+      setDetailDate(day);
+      setEditingEvent(null);
+      setStarMenuId(null);
+      return;
+    }
     setSelectedDate(day);
     setShowForm(true);
-  };
-
-  const handleFormSuccess = () => {
-    setShowForm(false);
-    setSelectedDate(null);
   };
 
   const handleMonthChange = (newMonthStart: Date) => {
@@ -103,9 +169,19 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
     setSelectedDate(null);
   };
 
-  const defaultStart = selectedDate
-    ? toDateTimeLocalValue(new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate(), 9, 0))
-    : toDateTimeLocalValue(new Date(Date.now() + 60 * 60 * 1000));
+const defaultDate = selectedDate
+    ? format(selectedDate, "yyyy-MM-dd")
+    : format(new Date(), "yyyy-MM-dd");
+
+  const defaultStartTime = "09:00";
+
+  const [showTimeInputs, setShowTimeInputs] = useState(false);
+
+  const handleFormSuccess = () => {
+    setShowForm(false);
+    setSelectedDate(null);
+    setShowTimeInputs(false);
+  };
 
   const getReminderStatus = (reminder: CalendarReminder) => {
     if (reminder.completed) return "completed";
@@ -190,6 +266,12 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
                           {dayEvents.length}
                         </span>
                       ) : null}
+                      {alertDays.includes(format(day, "yyyy-MM-dd")) ? (
+                        <span
+                          className="h-1.5 w-1.5 rounded-full bg-rose-500"
+                          title="Has inbox alerts"
+                        />
+                      ) : null}
                     </div>
                     <div className="mt-1 space-y-1 flex-1 min-h-0">
                       {dayEvents.slice(0, 2).map((event) => (
@@ -204,6 +286,9 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
                               colorDot[event.color] ?? colorDot.blue
                             )}
                           />
+                          {starredIds.has(event.id) ? (
+                            <Star className="h-2.5 w-2.5 shrink-0 fill-yellow-400 text-yellow-500" />
+                          ) : null}
                           <span className="hidden truncate text-slate-600 sm:inline">
                             {event.title}
                           </span>
@@ -237,6 +322,21 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
                           )}
                         </div>
                       )}
+
+                      {(notesByDay.get(format(day, "yyyy-MM-dd")) ?? []).length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {(notesByDay.get(format(day, "yyyy-MM-dd")) ?? []).slice(0, 2).map((note) => (
+                            <span
+                              key={note.id}
+                              className="inline-flex items-center gap-1 rounded-full bg-yellow-100 px-1.5 py-0.5 text-[9px] font-medium text-yellow-700"
+                              title={note.title}
+                            >
+                              <StickyNote className="h-2.5 w-2.5" />
+                              {note.title.length > 12 ? note.title.slice(0, 12) + "…" : note.title}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -258,7 +358,7 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
                     Add appointments, plans and dates that belong on a calendar.
                   </p>
                 </div>
-                <Button variant="ghost" size="icon" onClick={() => { setShowForm(false); setSelectedDate(null); }} aria-label="Close form">
+                <Button variant="ghost" size="icon" onClick={() => { setShowForm(false); setSelectedDate(null); setShowTimeInputs(false); }} aria-label="Close form">
                   <X className="h-4 w-4" />
                 </Button>
               </CardHeader>
@@ -267,60 +367,126 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
                   action={createEventAction}
                   submitLabel="Add event"
                   pendingLabel="Adding..."
-                  footerClassName="justify-start"
+                  footerClassName="justify-start gap-2"
                   onSuccess={handleFormSuccess}
                 >
                   <div className="space-y-2">
                     <Label htmlFor="event-title">Event</Label>
-                    <Input id="event-title" name="title" placeholder="Dentist appointment" required />
+                    <Input id="event-title" name="title" placeholder="Dentist appointment" required className="text-lg" />
                   </div>
-                  <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
+
+                  <div className="space-y-3">
                     <div className="space-y-2">
-                      <Label htmlFor="event-start">Starts</Label>
+                      <Label htmlFor="event-date">Date</Label>
                       <Input
-                        id="event-start"
-                        name="start"
-                        type="datetime-local"
-                        defaultValue={defaultStart}
+                        id="event-date"
+                        name="date"
+                        type="date"
+                        defaultValue={defaultDate}
                         required
                       />
+                      <p className="text-[11px] text-muted-foreground">Required. Pick the date for this event.</p>
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="event-end">Ends</Label>
-                      <Input id="event-end" name="end" type="datetime-local" />
+
+                    <Button
+                      type="button"
+                      variant={showTimeInputs ? "default" : "outline"}
+                      size="sm"
+                      className="gap-1.5"
+                      onClick={() => setShowTimeInputs(!showTimeInputs)}
+                    >
+                      <Clock3 className="h-3.5 w-3.5" />
+                      {showTimeInputs ? "Hide time" : "Add time"}
+                    </Button>
+
+                    <AnimatePresence>
+                      {showTimeInputs && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          className="space-y-2 grid gap-4 sm:grid-cols-2"
+                        >
+                          <div className="space-y-2">
+                            <Label htmlFor="event-start-time">Start time</Label>
+                            <Input
+                              id="event-start-time"
+                              name="startTime"
+                              type="time"
+                              defaultValue={defaultStartTime}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="event-end-time">End time</Label>
+                            <Input
+                              id="event-end-time"
+                              name="endTime"
+                              type="time"
+                            />
+                          </div>
+                          <div className="space-y-2 sm:col-span-2">
+                            <Label htmlFor="event-end-date">End date (optional)</Label>
+                            <Input
+                              id="event-end-date"
+                              name="endDate"
+                              type="date"
+                              placeholder="Different end date for multi-day events"
+                            />
+                            <p className="text-[11px] text-muted-foreground">Optional. Leave blank for same-day event.</p>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    <div className="flex items-center gap-2">
+                      <Checkbox id="event-allday" name="allDay" />
+                      <Label htmlFor="event-allday">All day</Label>
+                      <span className="text-[11px] text-muted-foreground">Creates a date-only event (no time).</span>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Checkbox id="event-allday" name="allDay" />
-                    <Label htmlFor="event-allday">All day</Label>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="event-location">Location</Label>
-                    <Input id="event-location" name="location" placeholder="Optional" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Colour</Label>
-                    <Select name="color" defaultValue="blue">
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="blue">Blue</SelectItem>
-                        <SelectItem value="navy">Navy</SelectItem>
-                        <SelectItem value="green">Green</SelectItem>
-                        <SelectItem value="amber">Amber</SelectItem>
-                        <SelectItem value="rose">Rose</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="event-description">Details</Label>
-                    <Textarea
-                      id="event-description"
-                      name="description"
-                      placeholder="Optional notes"
-                      className="min-h-[70px]"
-                    />
+
+                  <details className="group mt-2 border-t pt-3">
+                    <summary className="flex items-center gap-2 cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground select-none">
+                      <ChevronRight className="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" />
+                      Optional details
+                    </summary>
+                    <div className="mt-3 space-y-3 animate-in slide-in-from-top-2 duration-150">
+                      <div className="space-y-2">
+                        <Label htmlFor="event-location">Location</Label>
+                        <Input id="event-location" name="location" placeholder="Optional" />
+                      </div>
+                      <div className="space-y-2">
+                        <Label>Colour</Label>
+                        <Select name="color" defaultValue="blue">
+                          <SelectTrigger>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="blue">Blue</SelectItem>
+                            <SelectItem value="navy">Navy</SelectItem>
+                            <SelectItem value="green">Green</SelectItem>
+                            <SelectItem value="amber">Amber</SelectItem>
+                            <SelectItem value="rose">Rose</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="event-description">Details</Label>
+                        <Textarea
+                          id="event-description"
+                          name="description"
+                          placeholder="Optional notes"
+                          className="min-h-[70px]"
+                        />
+                      </div>
+                    </div>
+                  </details>
+
+                  <div className="flex items-center justify-end gap-2 border-t pt-4 mt-4">
+                    <Button type="submit" className="w-full sm:w-auto">
+                      <Plus className="h-4 w-4 mr-2" />
+                      Add event
+                    </Button>
                   </div>
                 </ActionForm>
               </CardContent>
@@ -402,6 +568,360 @@ export function CalendarClient({ initialMonthStart, initialEvents, upcomingEvent
           </Card>
         </div>
       </div>
+
+      <Dialog open={!!detailDate} onOpenChange={(open) => { if (!open) { setDetailDate(null); setEditingEvent(null); setStarMenuId(null); } }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              {detailDate ? format(detailDate, "EEEE, d MMMM yyyy") : ""}
+            </DialogTitle>
+          </DialogHeader>
+
+          {editingEvent ? (
+            <ActionForm
+              action={updateEventAction}
+              submitLabel="Save changes"
+              pendingLabel="Saving..."
+              footerClassName="justify-start gap-2"
+              onSuccess={() => { setEditingEvent(null); }}
+            >
+              <input type="hidden" name="id" value={editingEvent.id} />
+              <input type="hidden" name="date" value={format(editingEvent.start, "yyyy-MM-dd")} />
+              <input type="hidden" name="endDate" value={editingEvent.end && !editingEvent.allDay && format(editingEvent.end, "yyyy-MM-dd") !== format(editingEvent.start, "yyyy-MM-dd") ? format(editingEvent.end, "yyyy-MM-dd") : ""} />
+              <input type="hidden" name="startTime" value={editingEvent.allDay ? "" : format(editingEvent.start, "HH:mm")} />
+              <input type="hidden" name="endTime" value={editingEvent.end && !editingEvent.allDay ? format(editingEvent.end, "HH:mm") : ""} />
+              <div className="space-y-2">
+                <Label htmlFor="edit-event-title">Event</Label>
+                <Input id="edit-event-title" name="title" defaultValue={editingEvent.title} required className="text-lg" />
+              </div>
+
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <Label htmlFor="edit-event-date">Date</Label>
+                  <Input
+                    id="edit-event-date"
+                    name="date"
+                    type="date"
+                    defaultValue={format(editingEvent.start, "yyyy-MM-dd")}
+                    required
+                  />
+                  <p className="text-[11px] text-muted-foreground">Required. Pick the date for this event.</p>
+                </div>
+
+                <div className="space-y-2 grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-event-start-time">Start time</Label>
+                    <Input
+                      id="edit-event-start-time"
+                      name="startTime"
+                      type="time"
+                      defaultValue={editingEvent.allDay ? "" : format(editingEvent.start, "HH:mm")}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-event-end-time">End time</Label>
+                    <Input
+                      id="edit-event-end-time"
+                      name="endTime"
+                      type="time"
+                      defaultValue={editingEvent.end && !editingEvent.allDay ? format(editingEvent.end, "HH:mm") : ""}
+                    />
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="edit-event-end-date">End date (optional)</Label>
+                    <Input
+                      id="edit-event-end-date"
+                      name="endDate"
+                      type="date"
+                      defaultValue={editingEvent.end && !editingEvent.allDay && format(editingEvent.end, "yyyy-MM-dd") !== format(editingEvent.start, "yyyy-MM-dd") ? format(editingEvent.end, "yyyy-MM-dd") : ""}
+                      placeholder="Different end date for multi-day events"
+                    />
+                    <p className="text-[11px] text-muted-foreground">Optional. Leave blank for same-day event.</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Checkbox id="edit-event-allday" name="allDay" defaultChecked={editingEvent.allDay} />
+                  <Label htmlFor="edit-event-allday">All day</Label>
+                  <span className="text-[11px] text-muted-foreground">Creates a date-only event (no time).</span>
+                </div>
+              </div>
+
+              <details className="group mt-2 border-t pt-3">
+                <summary className="flex items-center gap-2 cursor-pointer text-sm font-medium text-muted-foreground hover:text-foreground select-none">
+                  <ChevronRight className="h-4 w-4 shrink-0 transition-transform group-open:rotate-90" />
+                  Optional details
+                </summary>
+                <div className="mt-3 space-y-3 animate-in slide-in-from-top-2 duration-150">
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-event-location">Location</Label>
+                    <Input id="edit-event-location" name="location" defaultValue={editingEvent.location ?? ""} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Colour</Label>
+                    <Select name="color" defaultValue={editingEvent.color}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="blue">Blue</SelectItem>
+                        <SelectItem value="navy">Navy</SelectItem>
+                        <SelectItem value="green">Green</SelectItem>
+                        <SelectItem value="amber">Amber</SelectItem>
+                        <SelectItem value="rose">Rose</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-event-description">Details</Label>
+                    <Textarea id="edit-event-description" name="description" defaultValue={editingEvent.description ?? ""} className="min-h-[70px]" />
+                  </div>
+                </div>
+              </details>
+
+              <div className="flex items-center justify-end gap-2 border-t pt-4 mt-4">
+                <Button type="submit" className="w-full sm:w-auto">Save changes</Button>
+                <Button type="button" variant="ghost" size="sm" onClick={() => setEditingEvent(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </ActionForm>
+          ) : (
+            <div className="space-y-3">
+              {(() => {
+                const key = detailDate ? format(detailDate, "yyyy-MM-dd") : "";
+                const dayEvents = eventsByDay.get(key) ?? [];
+                const dayReminders = remindersByDay.get(key) ?? [];
+                if (dayEvents.length === 0 && dayReminders.length === 0) {
+                  return (
+                    <EmptyState
+                      icon={CalendarDays}
+                      title="Nothing scheduled"
+                      description="This day is clear."
+                    />
+                  );
+                }
+                return (
+                  <>
+                    {dayEvents.map((event) => (
+                      <div
+                        key={event.id}
+                        onDoubleClick={() => setStarMenuId(event.id)}
+                        className="rounded-xl border p-3"
+                      >
+                        <div className="flex items-start gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              {starredIds.has(event.id) ? (
+                                <Star className="h-3.5 w-3.5 shrink-0 fill-yellow-400 text-yellow-500" />
+                              ) : null}
+                              <p className="truncate text-sm font-medium text-navy-950">{event.title}</p>
+                            </div>
+                            <div className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+                              <p className="flex items-center gap-1">
+                                <Clock3 className="h-3 w-3" />
+                                {event.allDay ? "All day" : format(event.start, "HH:mm")}
+                                {event.end && !event.allDay ? ` – ${format(event.end, "HH:mm")}` : ""}
+                              </p>
+                              {event.location ? (
+                                <p className="flex items-center gap-1">
+                                  <MapPin className="h-3 w-3" />
+                                  <span className="truncate">{event.location}</span>
+                                </p>
+                              ) : null}
+                            </div>
+                            {event.description ? (
+                              <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{event.description}</p>
+                            ) : null}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-0.5">
+                            {starMenuId === event.id ? (
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-7 w-7"
+                                onClick={() => toggleStar(event.id)}
+                                aria-label={starredIds.has(event.id) ? "Unstar" : "Star"}
+                              >
+                                <Star
+                                  className={cn(
+                                    "h-4 w-4",
+                                    starredIds.has(event.id)
+                                      ? "fill-yellow-400 text-yellow-500"
+                                      : "text-muted-foreground"
+                                  )}
+                                />
+                              </Button>
+                            ) : null}
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-7 w-7"
+                              onClick={() => setEditingEvent(event)}
+                              aria-label="Edit"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </Button>
+                            <ConfirmDelete
+                              action={deleteEventAction}
+                              id={event.id}
+                              title="Delete this event?"
+                              description="The event will be removed from your calendar."
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+
+                    {dayReminders.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {dayReminders.map((reminder) => (
+                          <button
+                            key={reminder.id}
+                            type="button"
+                            onClick={() => setEditingReminder(reminder)}
+                            className={cn(
+                              "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-80",
+                              getReminderChipStyle(reminder)
+                            )}
+                          >
+                            <BellRing className="h-3.5 w-3.5" />
+                            <span className="min-w-0 flex-1 truncate">{reminder.title}</span>
+                            <span className="text-[10px] opacity-80">{formatTime(reminder.remindAt)}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    {(notesByDay.get(detailDate ? format(detailDate, "yyyy-MM-dd") : "") ?? []).length > 0 ? (
+                      <div className="space-y-1.5">
+                        {(notesByDay.get(detailDate ? format(detailDate, "yyyy-MM-dd") : "") ?? []).map((note) => (
+                          <button
+                            key={note.id}
+                            type="button"
+                            onClick={() => setEditingNote(note)}
+                            className="flex w-full items-center gap-2 rounded-lg bg-yellow-50 px-2.5 py-1.5 text-left text-xs text-yellow-700 transition-colors hover:opacity-80"
+                          >
+                            <StickyNote className="h-3.5 w-3.5" />
+                            <span className="min-w-0 flex-1 truncate">{note.title}</span>
+                            {note.noteTime ? <span className="text-[10px] opacity-80">{note.noteTime}</span> : null}
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    <p className="text-center text-[10px] text-muted-foreground">
+                      Double-click an event to star it.
+                    </p>
+                  </>
+                );
+              })()}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!editingReminder} onOpenChange={(open) => { if (!open) setEditingReminder(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit reminder</DialogTitle>
+          </DialogHeader>
+          {editingReminder ? (
+            <ActionForm
+              action={updateReminderAction}
+              submitLabel="Save changes"
+              pendingLabel="Saving..."
+              footerClassName="justify-start"
+              onSuccess={() => setEditingReminder(null)}
+            >
+              <input type="hidden" name="id" value={editingReminder.id} />
+              <input type="hidden" name="type" value={editingReminder.type} />
+              <input type="hidden" name="remindBefore" value={editingReminder.remindBefore} />
+              <div className="space-y-2">
+                <Label htmlFor="cal-edit-title">Reminder</Label>
+                <Input id="cal-edit-title" name="title" defaultValue={editingReminder.title} required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="cal-edit-when">When?</Label>
+                <Input
+                  id="cal-edit-when"
+                  name="remindAt"
+                  type="datetime-local"
+                  defaultValue={toDateTimeLocalValue(editingReminder.remindAt)}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Repeat?</Label>
+                <Select name="repeat" defaultValue={editingReminder.repeat}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Does not repeat</SelectItem>
+                    <SelectItem value="daily">Every day</SelectItem>
+                    <SelectItem value="weekly">Every week</SelectItem>
+                    <SelectItem value="monthly">Every month</SelectItem>
+                    <SelectItem value="yearly">Every year</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox id="cal-edit-email" name="emailReminder" defaultChecked={editingReminder.emailReminder} />
+                <Label htmlFor="cal-edit-email">Remind me by email</Label>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="cal-edit-notes">Notes</Label>
+                <Textarea
+                  id="cal-edit-notes"
+                  name="notes"
+                  defaultValue={editingReminder.notes ?? ""}
+                  className="min-h-[70px]"
+                />
+              </div>
+            </ActionForm>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!editingNote} onOpenChange={(open) => { if (!open) setEditingNote(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit note</DialogTitle>
+          </DialogHeader>
+          {editingNote ? (
+            <ActionForm
+              action={updateNoteAction}
+              submitLabel="Save changes"
+              pendingLabel="Saving..."
+              footerClassName="justify-start"
+              onSuccess={() => setEditingNote(null)}
+            >
+              <input type="hidden" name="id" value={editingNote.id} />
+              <input type="hidden" name="type" value={editingNote.type} />
+              <input type="hidden" name="pinned" value={editingNote.pinned ? "on" : ""} />
+              <div className="space-y-2">
+                <Label htmlFor="cal-note-title">Title</Label>
+                <Input id="cal-note-title" name="title" defaultValue={editingNote.title} required />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="cal-note-content">Note</Label>
+                <Textarea id="cal-note-content" name="content" defaultValue={editingNote.content} className="min-h-[120px]" required />
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="cal-note-date">Date</Label>
+                  <Input id="cal-note-date" name="noteDate" type="date" defaultValue={editingNote.noteDate ?? ""} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="cal-note-time">Time</Label>
+                  <Input id="cal-note-time" name="noteTime" type="time" defaultValue={editingNote.noteTime ?? ""} />
+                </div>
+              </div>
+            </ActionForm>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
