@@ -119,7 +119,6 @@ function CardShell({
 export function NewDashboard({
   firstName,
   greeting,
-  sentence,
   reminderNudge,
   nextLabel,
   todayTasks,
@@ -134,7 +133,6 @@ export function NewDashboard({
 }: {
   firstName: string;
   greeting: string;
-  sentence: string;
   reminderNudge: number | null;
   nextLabel: string | null;
   todayTasks: TaskLite[];
@@ -182,7 +180,7 @@ export function NewDashboard({
           <h1 className="text-xl font-semibold text-navy-950">
             {greeting}, {firstName}
           </h1>
-          <p className="mt-1 max-w-xl text-sm text-muted-foreground">{sentence}</p>
+          <p className="mt-1 max-w-xl text-sm text-muted-foreground">You&apos;ve got this &mdash; let&apos;s make today count.</p>
           {reminderNudge ? (
             <Link
               href="/reminders"
@@ -221,52 +219,81 @@ export function NewDashboard({
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <CardShell title="Today" icon={CheckCircle2} href="/tasks" accent="bg-blue-50 text-blue-600" delay={0}>
-          {total > 0 ? (
-            <div className="mb-3 flex items-center gap-3">
-              <div
-                className="relative flex h-14 w-14 items-center justify-center rounded-full"
-                style={{
-                  background: `conic-gradient(#F2C200 ${pct}%, #e5e7eb ${pct}% 100%)`
-                }}
-              >
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-card text-[11px] font-semibold text-navy-950">
-                  {doneCount}/{total}
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {doneCount} of {total} done
-              </p>
-            </div>
-          ) : null}
-          {todayTasks.length === 0 ? (
-            <p className="py-4 text-center text-xs text-muted-foreground">Your day is free.</p>
-          ) : (
-            <div className="space-y-1">
-              {todayTasks.slice(0, 3).map((t) => (
-                <form key={t.id} action={toggleTaskAction}>
-                  <input type="hidden" name="id" value={t.id} />
-                  <button
-                    type="submit"
-                    className="group flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left hover:bg-muted/50"
-                    aria-label={t.done ? `Reopen ${t.title}` : `Complete ${t.title}`}
-                  >
-                    {t.done ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-                    ) : (
-                      <Circle className="h-4 w-4 shrink-0 text-slate-300 group-hover:text-primary" />
-                    )}
-                    <span className={cn("min-w-0 flex-1 truncate text-xs", t.done && "line-through text-muted-foreground")}>
-                      {t.title}
-                    </span>
-                  </button>
-                </form>
+          <div className="relative">
+            {/* Paper texture overlay */}
+            <div className="pointer-events-none absolute inset-0 opacity-[0.025] bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0MDAiIGhlaWdodD0iNDAwIj48ZmlsdGVyIGlkPSJub2lzZSIgeD0iMCIgeT0iMCI+PGZlVHVyYnVsZW5jZSBiYXNlRnJlcXVlbmN5PSIwLjkiIG51bU9jdGF2ZXM9IjE1IiBzdGl0Y2hUaWxlcz0ic3RpdGNoIi8+PGZlQ29sb3JNYXRyaXggdHlwZT0ic2F0dXJhdGUiIHZhbHVlcz0iMCIvPjwvZmlsdGVyPjxyZWN0IHdpZHRoPSIxMDAlIiBoZWlnaHQ9IjEwMCUiIGZpbHRlcj0idXJsKCNub2lzZSkiLz48L3N2Zz4=')]" />
+
+            {/* Binder clips at top */}
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 flex gap-8 pt-2 pointer-events-none z-10">
+              {[1, 2].map((i) => (
+                <div key={i} className="relative">
+                  <div className="w-8 h-2.5 rounded-t-[4px] bg-gradient-to-b from-slate-200 via-slate-100 to-slate-300 border border-slate-300 shadow-[0_2px_4px_rgba(0,0,0,0.15)]" />
+                  <div className="absolute left-1/2 -translate-x-1/2 top-[2px] w-1.5 h-1.5 rounded-full bg-slate-400/60" />
+                </div>
               ))}
             </div>
-          )}
-          <div className="mt-3">
-            <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => openAdd("task")}>
-              <Plus className="h-3.5 w-3.5" /> Add task
-            </Button>
+
+            {/* Punched holes on left edge */}
+            <div className="pointer-events-none absolute left-0 top-1/2 -translate-y-1/2 flex flex-col items-center gap-8 py-12 z-10">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="relative w-3 h-3">
+                  <div className="w-3 h-3 rounded-full bg-slate-200 border border-slate-300 shadow-inner" />
+                  <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-white/80" />
+                </div>
+              ))}
+            </div>
+
+            <div className="p-4 pl-12 relative z-5 space-y-2">
+              {total > 0 ? (
+                <div className="mb-2 flex items-center gap-3">
+                  <div
+                    className="relative flex h-12 w-12 items-center justify-center rounded-full"
+                    style={{
+                      background: `conic-gradient(#F2C200 ${pct}%, #e5e7eb ${pct}% 100%)`
+                    }}
+                  >
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-card text-[10px] font-semibold text-navy-950">
+                      {doneCount}/{total}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {doneCount} of {total} done
+                  </p>
+                </div>
+              ) : null}
+
+              {todayTasks.length === 0 ? (
+                <p className="py-4 text-center text-xs text-muted-foreground">Your day is free.</p>
+              ) : (
+                <div className="space-y-1 max-h-64 overflow-y-auto pr-1">
+                  {todayTasks.map((t) => (
+                    <form key={t.id} action={toggleTaskAction}>
+                      <input type="hidden" name="id" value={t.id} />
+                      <button
+                        type="submit"
+                        className="group flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left hover:bg-muted/50"
+                        aria-label={t.done ? `Reopen ${t.title}` : `Complete ${t.title}`}
+                      >
+                        {t.done ? (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
+                        ) : (
+                          <Circle className="h-4 w-4 shrink-0 text-slate-300 group-hover:text-primary" />
+                        )}
+                        <span className={cn("min-w-0 flex-1 truncate text-sm", t.done && "line-through text-muted-foreground")}>
+                          {t.title}
+                        </span>
+                      </button>
+                    </form>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-2 pt-2 border-t border-yellow-200">
+                <Button size="sm" variant="ghost" className="h-7 px-2 text-[11px]" onClick={() => openAdd("task")}>
+                  <Plus className="h-3.5 w-3.5" /> Add task
+                </Button>
+              </div>
+            </div>
           </div>
         </CardShell>
 
