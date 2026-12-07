@@ -45,7 +45,7 @@ import { Progress } from "@/components/ui/progress";
 import { EmptyState } from "@/components/ui/empty-state";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { formatTime, friendlyDay, formatDate } from "@/lib/dates";
+import { formatTime, friendlyDay, formatDate, toDateInputValue } from "@/lib/dates";
 import { formatCurrency, percent } from "@/lib/utils";
 import type { FinanceChartPoint } from "@/lib/types";
 
@@ -92,6 +92,7 @@ export default async function DashboardPage({
   const monthEnd = endOfDay(addDays(todayStart, 45));
   const sevenDayEnd = endOfDay(addDays(now, 7));
   const sixMonthStart = startOfMonth(subMonths(now, 5));
+  const todayDateStr = toDateInputValue(now);
 
   const [
     todayTasks,
@@ -99,6 +100,7 @@ export default async function DashboardPage({
     openTasks,
     upcomingEvents,
     reminders,
+    planItems,
     monthExpense,
     monthIncome,
     expenseByCategory,
@@ -135,6 +137,10 @@ export default async function DashboardPage({
       where: { userId: user.id, completed: false },
       orderBy: { remindAt: "asc" },
       take: 4
+    }),
+    db.planItem.findMany({
+      where: { userId: user.id, date: todayDateStr },
+      orderBy: { time: "asc" }
     }),
     db.expense.aggregate({
       where: { userId: user.id, date: { gte: monthStart, lte: endOfDay(now) } },
@@ -221,11 +227,57 @@ export default async function DashboardPage({
     .sort((a, b) => b.amount - a.amount)
     .slice(0, 3);
 
+  function buildMotivationalLine(): string {
+    const pendingTasks = todayTasks.length;
+    const eventsToday = upcomingEvents.filter((e) => e.start <= todayEnd).length;
+    const activeReminders = reminders.filter((r) => r.remindAt <= todayEnd).length;
+    const planCount = planItems.length;
+    const donePlanCount = planItems.filter((p) => p.done).length;
+    const pendingPlanCount = planCount - donePlanCount;
+
+    const hasTasks = pendingTasks > 0 || pendingPlanCount > 0;
+    const hasEvents = eventsToday > 0;
+    const hasReminders = activeReminders > 0;
+
+    if (!hasTasks && !hasEvents && !hasReminders) {
+      return "A clean slate today — perfect time to start something new.";
+    }
+
+    const parts: string[] = [];
+
+    if (pendingPlanCount > 0) {
+      parts.push(`${pendingPlanCount} to-do${pendingPlanCount > 1 ? "s" : ""}`);
+    }
+    if (pendingTasks > 0) {
+      parts.push(`${pendingTasks} task${pendingTasks > 1 ? "s" : ""}`);
+    }
+    if (hasEvents) {
+      parts.push(`${eventsToday} event${eventsToday > 1 ? "s" : ""}`);
+    }
+    if (hasReminders) {
+      parts.push(`${activeReminders} reminder${activeReminders > 1 ? "s" : ""}`);
+    }
+
+    const summary = parts.join(", ");
+
+    const motivators = [
+      `You've got ${summary} lined up — let's make it happen.`,
+      `${summary} on deck. You're ready for this.`,
+      `Today brings ${summary}. One step at a time.`,
+      `${summary} waiting. You've got this.`,
+      `A day with ${summary}. Let's own it.`
+    ];
+
+    return motivators[Math.floor(Math.random() * motivators.length)];
+  }
+
+  const dynamicDescription = buildMotivationalLine();
+
   return (
     <div className="page-shell">
       <PageHeader
         title={`${greeting}, ${firstName}`}
-        description="Here is the calm view of what needs your attention today."
+        description={dynamicDescription}
       >
         <Button variant="outline" asChild>
           <Link href="/calendar">

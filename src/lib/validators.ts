@@ -59,12 +59,16 @@ export const eventSchema = z
     title: z.string().trim().min(1, "Title is required").max(160),
     description: optionalText,
     location: optionalText,
-    start: requiredDate,
+    start: optionalDate,
     end: optionalDate,
     allDay: z.coerce.boolean().default(false),
     color: z.enum(["blue", "navy", "green", "amber", "rose"]).default("blue")
   })
-  .refine((data) => !data.end || data.end >= data.start, {
+  .refine((data) => data.start || data.end, {
+    message: "Start date/time is required",
+    path: ["start"]
+  })
+  .refine((data) => !data.end || !data.start || data.end >= data.start, {
     message: "End time must be after start time",
     path: ["end"]
   });

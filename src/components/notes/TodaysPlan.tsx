@@ -156,7 +156,7 @@ export function TodaysPlan() {
 
   const activeItems = sorted.filter((item) => !item.done);
   const doneItems = sorted.filter((item) => item.done);
-  const visible = activeItems;
+  const visible = settings.hideCompleted ? activeItems : [...activeItems, ...doneItems];
 
   const handleAdd = async () => {
     if (!text.trim()) {
@@ -164,13 +164,21 @@ export function TodaysPlan() {
       return;
     }
     const parsed = parsePlanInput(text);
+    let finalText = text;
+    if (!parsed) {
+      if (timeRef.current?.value) {
+        finalText = `${timeRef.current.value} ${text}`;
+      } else {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, "0");
+        const mm = String(now.getMinutes()).padStart(2, "0");
+        finalText = `${hh}:${mm} ${text}`;
+      }
+    }
     const formData = new FormData();
-    formData.set("text", parsed ? text : text);
+    formData.set("text", finalText);
     formData.set("date", selectedDate);
     formData.set("format", settings.format);
-    if (!parsed && timeRef.current?.value) {
-      formData.set("text", `${timeRef.current.value} ${text}`);
-    }
     setText("");
     if (timeRef.current) timeRef.current.value = "";
     await createPlanItemAction(formData);
@@ -363,16 +371,16 @@ export function TodaysPlan() {
           </div>
 
           {sorted.length > 0 ? (
-            <div className="mb-3 space-y-1">
-              <p className={cn("text-[11px] font-medium", allDone ? "text-emerald-600" : "text-muted-foreground")}>
-                {allDone ? "All done for today. Well done!" : `${doneCount} of ${sorted.length} done`}
-              </p>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-yellow-100">
+            <div className="mb-3 flex items-center gap-3">
+              <div className="flex-1 h-2 overflow-hidden rounded-full bg-yellow-100">
                 <div
                   className="h-full rounded-full bg-yellow-400 transition-all"
                   style={{ width: `${(doneCount / sorted.length) * 100}%` }}
                 />
               </div>
+              <span className={cn("text-sm font-medium shrink-0", allDone ? "text-emerald-600" : "text-muted-foreground")}>
+                {allDone ? "All done. Well done!" : `${doneCount} of ${sorted.length} done`}
+              </span>
             </div>
           ) : null}
 
@@ -433,7 +441,7 @@ export function TodaysPlan() {
             </div>
           ) : null}
 
-          {visible.length === 0 && doneItems.length === 0 ? (
+          {visible.length === 0 ? (
             <p className="py-6 text-center text-xs text-muted-foreground">
               Your day is empty. Write your first task above.
             </p>
@@ -507,6 +515,12 @@ export function TodaysPlan() {
                           <span className={cn("min-w-0 flex-1 truncate text-sm", item.done && "line-through")}>
                             {item.title}
                           </span>
+                          {item.time ? (
+                            <span className="flex items-center gap-1 text-[10px] text-muted-foreground shrink-0">
+                              <Clock3 className="h-3 w-3" />
+                              {formatPlanTime(item.time, settings.format)}
+                            </span>
+                          ) : null}
                           {isNext ? (
                             <span className="rounded-full bg-yellow-200 px-1.5 py-0.5 text-[9px] font-semibold text-yellow-800">
                               Next
@@ -529,33 +543,6 @@ export function TodaysPlan() {
               </AnimatePresence>
             </div>
           )}
-
-          {!settings.hideCompleted && doneItems.length > 0 ? (
-            <div className="mt-3 space-y-1 border-t border-yellow-200 pt-2">
-              <p className="px-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-600">
-                Done
-              </p>
-              {doneItems.map((item) => (
-                <div key={item.id} className="flex items-center gap-2 rounded-lg px-1.5 py-1 opacity-70">
-                  <button
-                    type="button"
-                    onClick={() => handleToggle(item.id)}
-                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-emerald-300 bg-emerald-50 focus:outline-none focus:ring-2 focus:ring-ring"
-                    aria-label="Mark not done"
-                  >
-                    <Check className="h-3.5 w-3.5 text-emerald-600" />
-                  </button>
-                  <span className="min-w-0 flex-1 truncate text-sm line-through">{item.title}</span>
-                  <ConfirmDelete
-                    action={deletePlanItemAction}
-                    id={item.id}
-                    title="Delete this task?"
-                    description="The task will be removed."
-                  />
-                </div>
-              ))}
-            </div>
-          ) : null}
         </div>
       </div>
     </motion.div>

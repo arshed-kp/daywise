@@ -180,7 +180,7 @@ export function NewDashboard({
           <h1 className="text-xl font-semibold text-navy-950">
             {greeting}, {firstName}
           </h1>
-          <p className="mt-1 max-w-xl text-sm text-muted-foreground">You&apos;ve got this &mdash; let&apos;s make today count.</p>
+          <p className="mt-1 max-w-xl text-sm text-muted-foreground">Your day is ready &mdash; tasks, reminders and calendar are all lined up. Let&apos;s make it a good one.</p>
           {reminderNudge ? (
             <Link
               href="/reminders"

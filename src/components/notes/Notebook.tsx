@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   CalendarDays,
@@ -66,6 +66,10 @@ export function Notebook({ notes: initialNotes }: { notes: NotebookNote[] }) {
   const [savedMsg, setSavedMsg] = useState(false);
   const [showDate, setShowDate] = useState(false);
   const [moreNotes, setMoreNotes] = useState(false);
+
+  useEffect(() => {
+    setNotes(initialNotes);
+  }, [initialNotes]);
 
   const filtered = useMemo(() => {
     return [...notes]
